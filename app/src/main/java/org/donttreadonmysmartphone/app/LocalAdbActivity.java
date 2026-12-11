@@ -29,7 +29,7 @@ public final class LocalAdbActivity extends Activity {
         ScrollView scroll=new ScrollView(this);
         root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         int p=(int)(16*getResources().getDisplayMetrics().density);root.setPadding(p,p,p,p);
-        scroll.addView(root);setContentView(scroll);
+        scroll.addView(root);SafeScreenInsets.attach(this,scroll);setContentView(scroll);scroll.requestApplyInsets();
         text("Motor ADB local — experimental",24);
         text("Somente o próprio aparelho (127.0.0.1). Android 11+ com Depuração sem fio disponível. Não concede root. Não altera Play Protect nem regras de assinatura. Revogue o pareamento nas opções do Android quando não precisar.",16);
         status=text(session.isReady()?"UID 2000 verificado":"Desconectado",18);

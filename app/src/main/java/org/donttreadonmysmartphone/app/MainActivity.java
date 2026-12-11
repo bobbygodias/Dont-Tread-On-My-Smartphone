@@ -128,7 +128,10 @@ public class MainActivity extends Activity {
         appendLog("=== sessão iniciada ===");
         appendLog("app=" + BuildConfig.APPLICATION_ID + " version=" + BuildConfig.VERSION_NAME);
 
-        setContentView(buildUi());
+        View screen = buildUi();
+        SafeScreenInsets.attach(this, screen);
+        setContentView(screen);
+        screen.requestApplyInsets();
         loadInstalledApps();
         showFirstRunWarningIfNeeded();
 

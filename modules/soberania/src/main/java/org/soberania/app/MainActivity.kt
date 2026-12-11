@@ -29,7 +29,20 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
 
         requestNotificationPermissionIfNeeded()
-        setContentView(android.widget.ScrollView(this).apply { addView(buildUi()) })
+        val screen = android.widget.ScrollView(this).apply {
+            addView(buildUi())
+            if (Build.VERSION.SDK_INT >= 30) {
+                window.setDecorFitsSystemWindows(false)
+                setOnApplyWindowInsetsListener { view, insets ->
+                    val safe = insets.getInsets(android.view.WindowInsets.Type.systemBars() or
+                        android.view.WindowInsets.Type.displayCutout() or android.view.WindowInsets.Type.ime())
+                    view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                    insets
+                }
+            }
+        }
+        setContentView(screen)
+        screen.requestApplyInsets()
         refreshUi()
     }
 

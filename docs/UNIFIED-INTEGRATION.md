@@ -32,3 +32,6 @@ Imported pinned Go/JNI build from Soberania, including source, go.sum and licens
 
 ## 11/12 — módulo universal de janelas
 Nome MEGA3 removido da interface; preservado como proveniência. Estratégia explícita por SDK e capacidade, fallback manual quando necessário, sem alterar compat automaticamente na tentativa de split. Acessibilidade verifica ações disponíveis a partir de API 30; recentes como alternativa. Entrada principal de instalação passa a ser ADB, fluxo convencional rotulado como alternativa. Testes novos executam comandos com simuladores de am/getprop. Compatibilidade física ainda pendente.
+
+## Interface e variante de teste
+Aplicadas áreas seguras de barras, recortes e teclado em telas principal, ADB e Soberania (SOS já possuía tratamento próprio). Variante .lab identificada visualmente pelo nome LAB. Novos testes de execução do rollback das flags usam settings simulado; não alteram Android real. Não houve teste visual físico.

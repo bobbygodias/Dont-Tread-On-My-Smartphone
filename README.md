@@ -156,3 +156,5 @@ Consulte [LICENSE](LICENSE).
 
 ### Estratégias por capacidade
 O botão de divisão consulta o suporte informado pelo sistema; em Android 9–11 tenta modos legados e em Android 12L+ tenta lançamento adjacente. Android 8/8.1 e 12.0, suporte negado ou indeterminado: usar recentes/diagnóstico. Nenhuma tentativa modifica automaticamente políticas de compatibilidade dos apps. Aceitação de lançamento não prova divisão de tela. Testes de shell simulam essas decisões, não o WindowManager real.
+
+O APK de coexistência se identifica como **Dont-Tread-On-My-Smartphone LAB**. As telas roláveis consideram barras do sistema, recortes e teclado nos Android recentes. Não confundir o LAB com uma release validada.
