@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
     private EditText manualCommand;
 
     private IControlService controlService;
+    private boolean useLocalAdb;
     private Uri selectedApkUri;
 
     private DevicePolicyManager devicePolicyManager;
@@ -225,7 +226,13 @@ public class MainActivity extends Activity {
         root.addView(button("Soberania — laboratório de rede (SEM proteção real)", v -> confirm("Laboratório de rede", "Este módulo ainda não protege o tráfego real. O teste usa uma VPN local com rotas reservadas e pode substituir uma VPN ativa. Continuar?", () -> startActivity(new Intent(this, org.soberania.app.MainActivity.class)))));
 
 
-        root.addView(button("Autorizar / reconectar Shizuku", v -> ensureShizukuPermission()));
+        root.addView(button("Motor próprio ADB local — parear / instalar", v -> startActivity(new Intent(this, LocalAdbActivity.class))));
+        root.addView(button("Usar ADB local nas operações administrativas", v -> {
+            useLocalAdb = true;
+            renderStatus(LocalAdbSession.get(this).isReady() ? "Backend escolhido: ADB local UID 2000." : "ADB local selecionado, ainda desconectado. Abra o motor próprio.");
+        }));
+        root.addView(button("Usar Shizuku externo (alternativa)", v -> { useLocalAdb=false; ensureShizukuPermission(); }));
+        root.addView(button("Autorizar / reconectar Shizuku", v -> { useLocalAdb=false; ensureShizukuPermission(); }));
         root.addView(button("Abrir Opções do desenvolvedor", v -> openDeveloperSettings()));
         root.addView(button("Diagnóstico do aparelho", v -> runShell(diagnosticCommand())));
         root.addView(button("Recarregar lista de aplicativos", v -> loadInstalledApps()));
@@ -639,6 +646,21 @@ public class MainActivity extends Activity {
     }
 
     private void runShell(String command) {
+        if (useLocalAdb) {
+            LocalAdbSession local = LocalAdbSession.get(this);
+            if (!local.isReady()) { renderStatus("ADB local desconectado. Não houve fallback automático."); return; }
+            appendLog("$ [ADB local] " + command);
+            output.setText("$ " + command + "\n\nexecutando...");
+            executor.execute(() -> {
+                String result;
+                try { result = local.execute(command); }
+                catch (Exception e) { result = "ADB local: " + e.getMessage(); }
+                appendLog(result);
+                String value = result;
+                runOnUiThread(() -> output.setText("$ " + command + "\n\n" + value));
+            });
+            return;
+        }
         IControlService service = controlService;
         if (service == null) {
             renderStatus("Serviço shell não está pronto. Tentando reconectar...");
@@ -828,6 +850,8 @@ public class MainActivity extends Activity {
         report.append("Modelo: ").append(Build.MODEL).append("\n");
         report.append("Fingerprint: ").append(Build.FINGERPRINT).append("\n");
         report.append("Device Admin ativo: ").append(isDeviceAdminActive()).append("\n");
+        report.append("Backend escolhido: ").append(useLocalAdb ? "ADB local" : "Shizuku externo").append("\n");
+        report.append("ADB local verificado: ").append(LocalAdbSession.get(this).isReady()).append("\n");
 
         try {
             report.append("Shizuku binder: ").append(Shizuku.pingBinder()).append("\n");

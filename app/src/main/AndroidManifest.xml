@@ -39,6 +39,8 @@
                 android:resource="@xml/split_accessibility_service" />
         </service>
 
+        <activity android:name=".LocalAdbActivity" android:exported="false" android:resizeableActivity="true" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
