@@ -29,6 +29,16 @@ android {
         }
         release {
             isMinifyEnabled = false
+            isDebuggable = false
+        }
+        // Stable preview channel: distinct from the ephemeral debug-signed .lab.
+        // Unsigned by Gradle; only the owner's persistent signing key may sign it.
+        create("publicLab") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            matchingFallbacks += listOf("release", "debug")
+            signingConfig = null
         }
     }
 
