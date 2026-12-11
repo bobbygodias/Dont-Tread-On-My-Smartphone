@@ -46,7 +46,7 @@ trap 'rm -rf "$tmp"' EXIT
 verified="$("$tools/apksigner" verify --verbose --print-certs "$tmp/signed.apk")"
 grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$verified" >/dev/null
 actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest:[[:space:]]*//p' <<< "$verified" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
-[[ "$actual" == "$expected_cert" ]] || { echo "Certificate mismatch: output rejected" >&2; exit 1; }
+[[ "$actual" == "$expected_cert" ]] || { printf "Certificate mismatch: output rejected. Expected SHA-256: %s; observed SHA-256: %s\n" "$expected_cert" "${actual:-unparsed}" >&2; exit 1; }
 [[ "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' <<< "$verified")" == 1 ]] || exit 1
 "$tools/zipalign" -c -P 16 4 "$tmp/signed.apk" >/dev/null
 cp --no-clobber "$tmp/signed.apk" "$output"

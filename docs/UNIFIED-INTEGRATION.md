@@ -65,3 +65,6 @@ CI 48755850377 aprovado, 158 verificações SOS, CI nativo 48755850430 aprovado,
 
 ## Soberania — revisão BoringTun/Kill Switch
 Após pedido de Bobby, fixado upstream BoringTun 0.7.1 em workflow isolado, testes Rust e cross-compile Android sem integração APK. Criado teste de bloqueio voluntário dual stack de 30s, sem encaminhamento ou peer; M0 permanece. Ainda não é kill switch de produção nem lockdown. Always-on permanece desabilitado até suporte real. Correção candidata do CI de assinatura anterior (mismatch em 48758052663, normalização da saída e DER explícito), ainda não comprovada. Ver docs/KILL-SWITCH.md e modules/soberania/native/boringtun/README.md.
+
+## Revisão de BoringTun e saída geográfica (11/12/2026)
+CI 48762316978 nativo Go aprovado; Android 48762316967 compilou e 158 verificações SOS passaram, PREVIEW compilou mas pin de certificado falhou novamente; nenhum APK de distribuição aceito. BoringTun 48762317257: 10 testes upstream aprovados, cross-build concluído, erro na cópia LICENSE (nome real LICENSE.md); correção e testes offline próprios enviados. Não chamar novo motor integrado. Adicionado ExitCatalog puro e testes JUnit de seleção explícita por país, sem servidores reais, sem credenciais ou conexão. Diagnóstico público de SHA-256 esperado/observado em mismatch, sem afrouxar pin. Próxima prioridade após esta avaliação: retomar SOS.

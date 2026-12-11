@@ -24,6 +24,9 @@ jobs:
           rustup toolchain install stable --profile minimal
           cd "$RUNNER_TEMP/boringtun"
           cargo +stable test --locked -p boringtun --lib
+          mkdir -p boringtun/tests
+          cp "$GITHUB_WORKSPACE/modules/soberania/native/boringtun/dtoms_protocol.rs" boringtun/tests/dtoms_protocol.rs
+          cargo +stable test --locked -p boringtun --test dtoms_protocol
       - uses: android-actions/setup-android@v4
       - name: Compile Android library, not an APK
         run: |
@@ -42,7 +45,7 @@ jobs:
             test -f "target/$target/release/libboringtun.so"
           done
           mkdir -p "$GITHUB_WORKSPACE/boringtun-evaluation"
-          cp LICENSE "$GITHUB_WORKSPACE/boringtun-evaluation/"
+          cp LICENSE.md "$GITHUB_WORKSPACE/boringtun-evaluation/"
           for target in aarch64-linux-android x86_64-linux-android; do
             mkdir -p "$GITHUB_WORKSPACE/boringtun-evaluation/$target"
             cp "target/$target/release/libboringtun.so" "$GITHUB_WORKSPACE/boringtun-evaluation/$target/"
