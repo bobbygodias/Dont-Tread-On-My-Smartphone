@@ -1,6 +1,5 @@
 package org.donttreadonmysmartphone.app;
 
-import static android.content.pm.PackageManager.PERMISSION_GRANTED;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -8,7 +7,6 @@ import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.ServiceConnection;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -16,8 +14,6 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.IBinder;
-import android.os.RemoteException;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -40,11 +36,9 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity {
 
-    private static final int SHIZUKU_REQUEST = 4701;
     private static final int REQUEST_PICK_APK = 5001;
     private static final int REQUEST_CREATE_LOG = 5002;
     private static final int REQUEST_DEVICE_ADMIN = 5003;
@@ -62,65 +56,14 @@ public class MainActivity extends Activity {
     private Spinner appB;
     private EditText manualCommand;
 
-    private IControlService controlService;
-    private boolean useLocalAdb;
     private Uri selectedApkUri;
 
     private DevicePolicyManager devicePolicyManager;
     private ComponentName adminComponent;
 
-    private final Shizuku.OnBinderReceivedListener binderReceived = () -> {
-        if (useLocalAdb) return;
-        renderStatus("Shizuku detectado. Verificando autorização...");
-        ensureShizukuPermission();
-    };
-
-    private final Shizuku.OnBinderDeadListener binderDead = () -> {
-        controlService = null;
-        if (!useLocalAdb) renderStatus("Shizuku desconectado.");
-    };
-
-    private final Shizuku.OnRequestPermissionResultListener permissionResult = (requestCode, grantResult) -> {
-        if (requestCode != SHIZUKU_REQUEST || useLocalAdb) return;
-        if (grantResult == PERMISSION_GRANTED) {
-            bindShellService();
-        } else {
-            renderStatus("Permissão do Shizuku negada.");
-        }
-    };
-
-    private final ServiceConnection serviceConnection = new ServiceConnection() {
-        @Override
-        public void onServiceConnected(ComponentName name, IBinder binder) {
-            controlService = IControlService.Stub.asInterface(binder);
-            try {
-                int remoteUid = controlService.uid();
-                renderStatus("Pronto. Serviço remoto UID " + remoteUid +
-                        (remoteUid == 2000 ? " (shell/ADB)." : remoteUid == 0 ? " (root)." : "."));
-            } catch (RemoteException e) {
-                renderStatus("Serviço conectado, mas UID indisponível: " + e.getMessage());
-            }
-        }
-
-        @Override
-        public void onServiceDisconnected(ComponentName name) {
-            controlService = null;
-            renderStatus("Serviço shell desconectado.");
-        }
-    };
-
-    private final Shizuku.UserServiceArgs userServiceArgs =
-            new Shizuku.UserServiceArgs(
-                    new ComponentName(BuildConfig.APPLICATION_ID, ShellUserService.class.getName()))
-                    .daemon(false)
-                    .processNameSuffix("shell")
-                    .debuggable(BuildConfig.DEBUG)
-                    .version(BuildConfig.VERSION_CODE);
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        useLocalAdb = getPreferences(MODE_PRIVATE).getBoolean("local_backend", Build.VERSION.SDK_INT >= 30);
 
         devicePolicyManager = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
         adminComponent = new ComponentName(this, OwnerDeviceAdminReceiver.class);
@@ -135,29 +78,18 @@ public class MainActivity extends Activity {
         loadInstalledApps();
         showFirstRunWarningIfNeeded();
 
-        Shizuku.addBinderReceivedListenerSticky(binderReceived);
-        Shizuku.addBinderDeadListener(binderDead);
-        Shizuku.addRequestPermissionResultListener(permissionResult);
-
-        if (useLocalAdb) {
-            renderStatus(LocalAdbSession.get(this).isReady() ? "ADB local escolhido: UID 2000." : "ADB local escolhido: abra o motor próprio para parear e conectar.");
-        } else if (!Shizuku.pingBinder()) {
-            renderStatus("Shizuku ainda não está disponível. Inicie-o e volte para cá.");
-        }
+        renderStatus(LocalAdbSession.get(this).isReady() ? "ADB local conectado." : "Abra o motor ADB local para autorizar a conexão.");
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (useLocalAdb) renderStatus(LocalAdbSession.get(this).isReady()
+        renderStatus(LocalAdbSession.get(this).isReady()
                 ? "ADB local: sessão UID 2000 conectada." : "ADB local: desconectado. Abra o motor próprio.");
     }
 
     @Override
     protected void onDestroy() {
-        Shizuku.removeBinderReceivedListener(binderReceived);
-        Shizuku.removeBinderDeadListener(binderDead);
-        Shizuku.removeRequestPermissionResultListener(permissionResult);
         executor.shutdownNow();
         super.onDestroy();
     }
@@ -213,7 +145,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Sem root obrigatório. Motor ADB local ou Shizuku opcional. Zero telemetria.");
+        subtitle.setText("Motor ADB local independente. Sem root obrigatório. Zero telemetria.");
         subtitle.setPadding(0, dp(4), 0, dp(10));
         root.addView(subtitle);
 
@@ -241,13 +173,6 @@ public class MainActivity extends Activity {
 
 
         root.addView(button("Motor próprio ADB local — parear / instalar", v -> startActivity(new Intent(this, LocalAdbActivity.class))));
-        root.addView(button("Usar ADB local nas operações administrativas", v -> {
-            useLocalAdb = true;
-            getPreferences(MODE_PRIVATE).edit().putBoolean("local_backend", true).apply();
-            renderStatus(LocalAdbSession.get(this).isReady() ? "Backend escolhido: ADB local UID 2000." : "ADB local selecionado, ainda desconectado. Abra o motor próprio.");
-        }));
-        root.addView(button("Usar Shizuku externo (alternativa)", v -> { useLocalAdb=false; getPreferences(MODE_PRIVATE).edit().putBoolean("local_backend",false).apply(); ensureShizukuPermission(); }));
-        root.addView(button("Autorizar / reconectar Shizuku", v -> { useLocalAdb=false; getPreferences(MODE_PRIVATE).edit().putBoolean("local_backend",false).apply(); ensureShizukuPermission(); }));
         root.addView(button("Abrir Opções do desenvolvedor", v -> openDeveloperSettings()));
         root.addView(button("Diagnóstico do aparelho", v -> runShell(diagnosticCommand())));
         root.addView(button("Recarregar lista de aplicativos", v -> loadInstalledApps()));
@@ -505,35 +430,6 @@ public class MainActivity extends Activity {
         toast("Aplicativos carregados: " + apps.size());
     }
 
-    private void ensureShizukuPermission() {
-        if (!Shizuku.pingBinder()) {
-            renderStatus("Shizuku não está rodando.");
-            return;
-        }
-
-        try {
-            if (Shizuku.checkSelfPermission() == PERMISSION_GRANTED) {
-                bindShellService();
-            } else if (Shizuku.shouldShowRequestPermissionRationale()) {
-                renderStatus("Shizuku está rodando, mas a autorização foi negada. Libere no gerenciador Shizuku.");
-            } else {
-                renderStatus("Solicitando autorização ao Shizuku...");
-                Shizuku.requestPermission(SHIZUKU_REQUEST);
-            }
-        } catch (Throwable t) {
-            renderStatus("Falha ao falar com Shizuku: " + t.getMessage());
-        }
-    }
-
-    private void bindShellService() {
-        try {
-            renderStatus("Autorizado. Iniciando serviço shell...");
-            Shizuku.bindUserService(userServiceArgs, serviceConnection);
-        } catch (Throwable t) {
-            renderStatus("Não foi possível iniciar o serviço shell: " + t);
-        }
-    }
-
     private void splitSelectedApps() {
         AppEntry a = selected(appA);
         AppEntry b = selected(appB);
@@ -656,42 +552,17 @@ public class MainActivity extends Activity {
     }
 
     private void runShell(String command) {
-        if (useLocalAdb) {
-            LocalAdbSession local = LocalAdbSession.get(this);
-            if (!local.isReady()) { renderStatus("ADB local desconectado. Não houve fallback automático."); return; }
-            appendLog("$ [ADB local] " + command);
-            output.setText("$ " + command + "\n\nexecutando...");
-            executor.execute(() -> {
-                String result;
-                try { result = local.execute(command); }
-                catch (Exception e) { result = "ADB local: " + e.getMessage(); }
-                appendLog(result);
-                String value = result;
-                runOnUiThread(() -> output.setText("$ " + command + "\n\n" + value));
-            });
-            return;
-        }
-        IControlService service = controlService;
-        if (service == null) {
-            renderStatus("Serviço shell não está pronto. Tentando reconectar...");
-            ensureShizukuPermission();
-            return;
-        }
-
-        appendLog("$ " + command);
+        LocalAdbSession local = LocalAdbSession.get(this);
+        if (!local.isReady()) { renderStatus("ADB local desconectado. Abra o motor próprio."); return; }
+        appendLog("$ [ADB local] " + command);
         output.setText("$ " + command + "\n\nexecutando...");
         executor.execute(() -> {
             String result;
-            try {
-                result = service.exec(command);
-            } catch (Throwable t) {
-                result = t.getClass().getSimpleName() + ": " + t.getMessage();
-                controlService = null;
-            }
-
+            try { result = local.execute(command); }
+            catch (Exception e) { result = "ADB local: " + e.getMessage(); }
             appendLog(result);
-            String finalResult = result;
-            runOnUiThread(() -> output.setText("$ " + command + "\n\n" + finalResult));
+            String value = result;
+            runOnUiThread(() -> { if (!isDestroyed()) output.setText("$ " + command + "\n\n" + value); });
         });
     }
 
@@ -802,7 +673,7 @@ public class MainActivity extends Activity {
 
         confirm(
                 "Remover administrador?",
-                "Isso remove apenas o papel de Device Admin deste aplicativo. Não altera Shizuku nem root.",
+                "Isso remove apenas o papel de Device Admin deste aplicativo. Não altera a autorização ADB nem root.",
                 () -> {
                     try {
                         devicePolicyManager.removeActiveAdmin(adminComponent);
@@ -860,19 +731,8 @@ public class MainActivity extends Activity {
         report.append("Modelo: ").append(Build.MODEL).append("\n");
         report.append("Fingerprint: ").append(Build.FINGERPRINT).append("\n");
         report.append("Device Admin ativo: ").append(isDeviceAdminActive()).append("\n");
-        report.append("Backend escolhido: ").append(useLocalAdb ? "ADB local" : "Shizuku externo").append("\n");
+        report.append("Backend escolhido: ").append("ADB local").append("\n");
         report.append("ADB local verificado: ").append(LocalAdbSession.get(this).isReady()).append("\n");
-
-        try {
-            report.append("Shizuku binder: ").append(Shizuku.pingBinder()).append("\n");
-            if (Shizuku.pingBinder()) {
-                report.append("Shizuku UID: ").append(Shizuku.getUid()).append("\n");
-                report.append("Shizuku API: ").append(Shizuku.getVersion()).append("\n");
-                report.append("SELinux context: ").append(Shizuku.getSELinuxContext()).append("\n");
-            }
-        } catch (Throwable t) {
-            report.append("Shizuku diagnóstico: ").append(t).append("\n");
-        }
 
         report.append("\n=== LOG DA SESSÃO ===\n");
         synchronized (sessionLog) {

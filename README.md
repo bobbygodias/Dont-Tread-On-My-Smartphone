@@ -4,9 +4,9 @@
 
 **Dont-Tread-On-My-Smartphone** é um aplicativo Android open source voltado à autonomia do proprietário do aparelho.
 
-A versão integrada inclui um cliente ADB local embutido (LibADB 3.1.1 com adaptações), autorizado pelo proprietário por depuração sem fio no Android 11+. Opera com UID 2000 (shell), não root. O Shizuku externo continua como alternativa explicitamente selecionável.
+A versão integrada inclui um cliente ADB local embutido (LibADB 3.1.1 com adaptações), autorizado pelo proprietário por depuração sem fio no Android 11+. Opera com UID 2000 (shell), não root. O aplicativo unificado não contém SDK, provider ou permissão Shizuku.
 
-## Estado atual — v0.3.0-integration-dev
+## Estado atual — v0.3.1-integration-dev
 
 **Experimental, em PR #6; não é uma release estável.** O código integrado compilou e os testes automatizados passaram no commit `cf038a9f`. Não houve validação física do novo instalador, SOS ou split-screen.
 
@@ -16,7 +16,6 @@ A versão inclui:
 - instalador de APK único via ADB autorizado, com SHA-256, metadados e confirmação;
 - módulos SOS Toque e Soberania M0 (laboratório, sem proteção efetiva de tráfego);
 
-- autorização e reconexão com Shizuku;
 - identificação do UID real do backend;
 - lista ampla de pacotes instalados, incluindo desativados e sem launcher;
 - `FORCE_RESIZE_APP` e `FORCE_NON_RESIZE_APP` por aplicativo;
@@ -32,7 +31,7 @@ A versão inclui:
 - acesso direto à configuração “Instalar apps desconhecidos”;
 - suporte opcional a **Device Administrator**;
 - diagnóstico de DPM / Device Owner;
-- shell avançado limitado aos privilégios efetivos do backend selecionado;
+- shell avançado limitado aos privilégios efetivos do ADB local;
 - log local acumulado da sessão;
 - relatório TXT exportável com dispositivo, Android, Shizuku, ações, comandos e resultados;
 - aviso inicial obrigatório e aviso permanente na interface;
@@ -59,7 +58,7 @@ O módulo é destinado a Android 8+ de qualquer fabricante, conforme as capacida
 - O diagnóstico é **somente leitura**; o reparo exige toque e confirmação e registra os resultados. Nenhum teste no tablet foi realizado por esta integração.
 - O serviço de Acessibilidade não lê janelas e serve apenas para solicitar a ação global de alternar a divisão da tela, mediante acionamento explícito.
 - A integração aproveita o `ShellUserService` do Dont-Tread; **não copia** o motor reflexivo/instável do protótipo separado.
-- O motor ADB local é uma alternativa ao Shizuku externo para comandos administrativos em dispositivos compatíveis. A ação de Acessibilidade também pode ser utilizada sem Shizuku após ativação voluntária.
+- O motor ADB local é o backend independente para comandos administrativos em dispositivos compatíveis. A ação de Acessibilidade também pode ser utilizada sem Shizuku após ativação voluntária.
 - CI aprovado; o APK LAB é destinado a testes controlados, não a uso como release estável.
 
 Detalhes: [docs/MEGA3-INTEGRATION.md](docs/MEGA3-INTEGRATION.md). Os originais continuam preservados nos dois repositórios até validação; não existe migração/apagamento automático do app anterior.
@@ -108,7 +107,7 @@ O relatório inclui:
 - fabricante e modelo;
 - build fingerprint;
 - estado de Device Admin;
-- estado / UID / versão / contexto SELinux do Shizuku quando disponível;
+- estado do motor ADB local;
 - comandos executados;
 - resultados e erros observados.
 

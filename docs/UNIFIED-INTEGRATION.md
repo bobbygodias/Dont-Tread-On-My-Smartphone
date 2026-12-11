@@ -38,3 +38,6 @@ Aplicadas áreas seguras de barras, recortes e teclado em telas principal, ADB e
 
 ## Diagnósticos de teste do motor ADB
 Correção de APIs Java dos testes de janelas (falha de compilação em 48720935580, build nativo 48720935552 aprovado). Novo log local em memória, limitado a 128 eventos enumerados; inclui códigos de erro padronizados do Package Manager, mas não porta/código de pareamento, chave ou texto arbitrário. Exportação TXT na própria tela ADB e no relatório principal. Reconexão recria identidade em memória após fechar o transporte; não remove a autorização do Android. Testes físicos continuam necessários. O log shell avançado preexistente pode conter dados sensíveis e deve ser revisado antes de compartilhar.
+
+## Teste físico MEGA3 e correção de independência
+Bobby confirmou que o aplicativo de depuração estava selecionado durante o teste e que desabilitar a espera não recuperou o LAB. Causa do crash inicial desconhecida. LAB não depurável a partir da revisão 0.3.1, ainda assinado com chave de desenvolvimento. Removidos SDK, permissão, provider e caminhos de execução Shizuku do aplicativo unificado; fontes legadas preservadas no histórico. Android 8–10 continua sem bootstrap local comprovado. Nenhuma alegação de correção física antes de novo teste.
