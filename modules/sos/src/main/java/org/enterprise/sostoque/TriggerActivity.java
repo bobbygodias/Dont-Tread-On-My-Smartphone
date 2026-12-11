@@ -23,7 +23,8 @@ public final class TriggerActivity extends Activity {
     static boolean active;
     private boolean owns,completed,training,sensorTest,knockTest;
     private int contact;
-    private String number,name;
+    private String number,name,knockId;
+    private boolean freshKnock,knockQualified;
     private long deadline;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private TextView counter;
@@ -34,9 +35,9 @@ public final class TriggerActivity extends Activity {
         if(!(c instanceof Activity))i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         c.startActivity(i);
     }
-    static void openKnockTest(Context c) {
+    static void openKnockTest(Context c,String id) {
         if(active)return;
-        Intent i=new Intent(c,TriggerActivity.class).putExtra("training",true).putExtra("sensor_test",true).putExtra("knock_test",true);
+        Intent i=new Intent(c,TriggerActivity.class).putExtra("training",true).putExtra("sensor_test",true).putExtra("knock_test",true).putExtra("knock_id",id);
         if(!(c instanceof Activity))i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         c.startActivity(i);
     }
@@ -51,11 +52,16 @@ public final class TriggerActivity extends Activity {
         training=getIntent().getBooleanExtra("training",false);
         sensorTest=getIntent().getBooleanExtra("sensor_test",false);
         knockTest=getIntent().getBooleanExtra("knock_test",false);
-        if(knockTest)training=true;
+        if(knockTest){training=true;knockId=getIntent().getStringExtra("knock_id");freshKnock=state==null&&OverlayService.knockTicket.pending(knockId,SystemClock.elapsedRealtime());}
         number=Prefs.number(this,contact); name=Prefs.name(this,contact);
         // A process recreation must never replay a pending call.
         if(state!=null) { completed=true; result("Ação interrompida", "Toque novamente no SOS se ainda precisar chamar.");return; }
         if(!training && number.isEmpty()) { completed=true;result("Contato não configurado","Abra Contatos e ajustes para escolher um telefone.");return; }
+        if(knockTest){
+            completed=true;
+            result(freshKnock?"Cinco batidas detectadas":"Teste expirado ou interrompido",freshKnock?"Aguardando confirmação de abertura sobre o bloqueio. Nenhuma ligação.":"Inicie um novo teste. Nenhuma ligação.");
+            return;
+        }
         if(sensorTest) {
             completed=true; result(knockTest?"Cinco batidas detectadas":"Sensor respondeu", knockTest?"As cinco batidas físicas foram reconhecidas com a tela apagada e bloqueada. Nenhuma ligação foi feita. Este modo ainda é experimental.":"Os cinco gestos foram detectados com a tela apagada e bloqueada. Nenhuma ligação foi feita. Agora você pode ativar o modo real no início do app.");
             speak("Teste concluído. O sensor respondeu com a tela apagada. Nenhuma ligação foi feita.");
@@ -136,7 +142,19 @@ public final class TriggerActivity extends Activity {
         // A completed screen can remain behind the phone app; it must not block later SOS gestures.
         if(owns){active=false;owns=false;}
     }
-    @Override public void onResume() { super.onResume(); if(sensorTest && owns)Prefs.get(this).edit().putBoolean(knockTest?"knock_screen_off_verified":"screen_off_verified",true).apply(); }
+    @Override public void onResume() { super.onResume(); if(sensorTest && !knockTest && owns)Prefs.get(this).edit().putBoolean("screen_off_verified",true).apply(); }
+    @Override public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);
+        if(!focus||!freshKnock||knockQualified||!owns)return;
+        android.os.PowerManager p=(android.os.PowerManager)getSystemService(POWER_SERVICE);
+        android.app.KeyguardManager k=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);
+        if(OverlayService.knockTicket.consume(knockId,SystemClock.elapsedRealtime(),p!=null&&p.isInteractive(),k!=null&&k.isKeyguardLocked())){
+            knockQualified=true;
+            Prefs.get(this).edit().putBoolean("knock_screen_off_verified",true).putString("knock_result","Cinco batidas detectadas e aviso aberto sobre o bloqueio.").apply();
+            result("Teste de cinco batidas concluído","O aviso abriu com o aparelho bloqueado. Nenhuma ligação foi feita. Este modo ainda é experimental.");
+            speak("Teste de cinco batidas concluído. Nenhuma ligação foi feita.");
+        }
+    }
     @Override public void onSaveInstanceState(Bundle b) { b.putBoolean("do_not_repeat",true);super.onSaveInstanceState(b); }
     @Override public void onDestroy() { handler.removeCallbacksAndMessages(null);if(speech!=null){speech.stop();speech.shutdown();}if(owns)active=false;super.onDestroy(); }
 }

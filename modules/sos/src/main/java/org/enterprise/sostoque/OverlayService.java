@@ -40,6 +40,8 @@ public final class OverlayService extends Service implements SensorEventListener
     private long lastMotionAt, lockedSince;
     private int knockProgress;
     private boolean motionLocked;
+    static final KnockTestTicket knockTicket=new KnockTestTicket();
+    private String knockId;
     static int knockProgress() { return instance==null?0:instance.knockProgress; }
     private PowerManager power;
     private PowerManager.WakeLock cpu;
@@ -94,9 +96,10 @@ public final class OverlayService extends Service implements SensorEventListener
         ch.setDescription("Mostra quando o gesto de ajuda está ativo e permite desativar."); n.createNotificationChannel(ch);
     }
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
-        if(intent!=null && "stop".equals(intent.getAction())) { Prefs.get(this).edit().putString("service_mode",OFF).apply();stopSelf();return START_NOT_STICKY; }
+        if(intent!=null && "stop".equals(intent.getAction())) { knockTicket.cancel(); Prefs.get(this).edit().putString("service_mode",OFF).apply();stopSelf();return START_NOT_STICKY; }
         String requested=intent==null?Prefs.get(this).getString("service_mode",OFF):intent.getStringExtra("mode");
         if(!ARMED.equals(requested)&&!TRAIN.equals(requested)&&!TOUCH.equals(requested)&&!KNOCK_TRAIN.equals(requested))requested=OFF;
+        knockTicket.cancel();
         mode=requested;
         // Foreground immediately; prerequisites are checked again before registering anything.
         startForeground(1701,notification());
@@ -107,6 +110,9 @@ public final class OverlayService extends Service implements SensorEventListener
         if(ARMED.equals(mode) && (!Prefs.get(this).getBoolean("screen_off_verified",false) || !batteryReady(this)))
             return fail("Faça o teste com tela apagada e libere a bateria antes de ativar.");
         if(KNOCK_TRAIN.equals(mode)){
+            knockId=java.util.UUID.randomUUID().toString();
+            knockTicket.begin(knockId);
+            Prefs.get(this).edit().putBoolean("knock_screen_off_verified",false).putString("knock_result","Aguardando cinco batidas.").apply();
             proximity=motionSensor(this);
             if(proximity==null)return fail("Nenhum sensor de movimento disponibilizado pelo Android.");
             if(!batteryReady(this))return fail("Libere o funcionamento sem otimização de bateria.");
@@ -233,9 +239,11 @@ public final class OverlayService extends Service implements SensorEventListener
         try{
             PowerManager.WakeLock handoff=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"sostoque:knock-handoff");
             handoff.acquire(12000L);
-            Ui.vibrate(this,250);
-            TriggerActivity.openKnockTest(this);
+            if(!knockTicket.detect(knockId,now))throw new IllegalStateException("Invalid test ticket");
+            Prefs.get(this).edit().putString("knock_result","Cinco batidas detectadas; abertura do aviso ainda não confirmada.").apply();
+            TriggerActivity.openKnockTest(this,knockId);
         }catch(RuntimeException ex){
+            knockTicket.cancel();
             Prefs.get(this).edit().putString("service_error","Cinco batidas detectadas; Android não abriu a tela de teste.").apply();
         }
         stopSelf();

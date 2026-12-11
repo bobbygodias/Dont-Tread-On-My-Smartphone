@@ -75,6 +75,7 @@ public final class MainActivity extends Activity {
             Ui.button(l,"3. ATIVAR SOS com tela apagada",Ui.RED,()->beginSensor(false));
         }
         Ui.text(l,"LAB: cinco batidas físicas no aparelho",22,Ui.AMBER);
+        Ui.text(l,Prefs.get(this).getString("knock_result","Nenhum treino realizado."),18,Color.WHITE);
         Sensor motion=OverlayService.motionSensor(this);
         if(motion==null)Ui.text(l,"Android não disponibilizou sensor de movimento. Não é possível testar este modo.",18,Ui.AMBER);
         else {
@@ -129,7 +130,7 @@ public final class MainActivity extends Activity {
                 .setNegativeButton("Voltar",null).show();return;
         }
         new AlertDialog.Builder(this).setTitle("Treino de cinco batidas físicas")
-            .setMessage("Bloqueie e apague a tela. Espere dois segundos e dê cinco batidas suaves no aparelho, no seu ritmo. Não precisa contar segundos. Durante o treino, evite outras fontes de vibração do aparelho. O SOS não vibra entre batidas. Se funcionar, a tela mostrará a confirmação. Nenhuma ligação será feita.")
+            .setMessage("Bloqueie e apague a tela. Espere dois segundos e dê cinco batidas suaves no aparelho, no seu ritmo. Não precisa contar segundos. Durante o treino, evite outras fontes de vibração do aparelho. O SOS não vibra durante este teste. Se funcionar, a tela mostrará a confirmação. Nenhuma ligação será feita.")
             .setPositiveButton("Iniciar teste",(d,w)->{OverlayService.start(this,OverlayService.KNOCK_TRAIN);handler.postDelayed(()->home(),250);})
             .setNegativeButton("Cancelar",null).show();
     }
