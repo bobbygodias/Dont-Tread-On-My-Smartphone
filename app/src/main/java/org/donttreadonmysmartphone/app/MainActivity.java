@@ -144,6 +144,13 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (useLocalAdb) renderStatus(LocalAdbSession.get(this).isReady()
+                ? "ADB local: sessão UID 2000 conectada." : "ADB local: desconectado. Abra o motor próprio.");
+    }
+
+    @Override
     protected void onDestroy() {
         Shizuku.removeBinderReceivedListener(binderReceived);
         Shizuku.removeBinderDeadListener(binderDead);
@@ -203,7 +210,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Sem root obrigatório. Shizuku. Zero telemetria. O aparelho é seu.");
+        subtitle.setText("Sem root obrigatório. Motor ADB local ou Shizuku opcional. Zero telemetria.");
         subtitle.setPadding(0, dp(4), 0, dp(10));
         root.addView(subtitle);
 
@@ -267,19 +274,20 @@ public class MainActivity extends Activity {
                         "am compat disable FORCE_RESIZE_APP " + sq(a.packageName) +
                         "; am compat disable FORCE_NON_RESIZE_APP " + sq(a.packageName)))));
 
-        root.addView(button("DIVIDIR A | B", v -> splitSelectedApps()));
+        root.addView(button("DIVIDIR A | B (experimental)", v -> splitSelectedApps()));
+        root.addView(button("Abrir aplicativos recentes", v -> openRecents()));
 
         // Integração do resgate MEGA 3: leitura antes de alterações, sem ações automáticas.
-        addHeader(root, "Resgate de divisão de tela — MEGA 3");
+        addHeader(root, "Gerenciamento avançado de janelas e multitarefa");
         root.addView(button("Diagnosticar multi-janela (somente leitura)", v ->
-                runShell(mega3SplitDiagnosticCommand())));
+                runShell(multiWindowDiagnosticCommand())));
         root.addView(button("Aplicar correções de multi-janela", v ->
                 confirm(
                         "Alterar configurações de multi-janela?",
                         "Serão verificadas duas flags globais. Se a alteração for recusada, " +
                         "o aplicativo tentará restaurar e conferir os valores anteriores. " +
                         "Isso NÃO comprova recuperação da tela dividida.",
-                        () -> runShell(mega3SplitRepairCommand()))));
+                        () -> runShell(multiWindowRepairCommand()))));
         root.addView(dangerButton("Configuração avançada do WindowManager", v -> confirm(
                 "Modificar WindowManager?",
                 "O Android pode não oferecer este comando. O ajuste é separado das flags e não possui restauração automática. O log mostra a configuração anterior e a posterior.",
@@ -363,8 +371,9 @@ public class MainActivity extends Activity {
                 withA(this::requestAndroidUninstall)));
 
         addHeader(root, "Instalar APK escolhido pelo proprietário");
-        root.addView(button("Selecionar APK e instalar", v -> chooseApk()));
-        root.addView(button("Abrir permissão 'Instalar apps desconhecidos'", v -> openUnknownSourcesSettings()));
+        root.addView(button("Instalar APK pelo motor ADB local", v -> startActivity(new Intent(this, LocalAdbActivity.class))));
+        root.addView(button("Alternativa: instalador convencional do Android", v -> chooseApk()));
+        root.addView(button("Alternativa: permissão de fontes desconhecidas", v -> openUnknownSourcesSettings()));
 
         addHeader(root, "Administrador do dispositivo / DPM");
         root.addView(button("Ativar como administrador do dispositivo", v -> requestDeviceAdmin()));
@@ -379,7 +388,7 @@ public class MainActivity extends Activity {
         root.addView(button("EXPORTAR RELATÓRIO TXT", v -> exportReport()));
         root.addView(button("LIMPAR LOG DESTA SESSÃO", v -> clearSessionLog()));
 
-        addHeader(root, "Shell avançado (UID do Shizuku)");
+        addHeader(root, "Shell avançado (UID do backend selecionado)");
         manualCommand = new EditText(this);
         manualCommand.setSingleLine(false);
         manualCommand.setMinLines(2);
@@ -535,28 +544,25 @@ public class MainActivity extends Activity {
             return;
         }
 
-        String command =
-                "echo '[1/6] compat A'; " +
-                "am compat enable FORCE_RESIZE_APP " + sq(a.packageName) + "; " +
-                "echo '[2/6] compat B'; " +
-                "am compat enable FORCE_RESIZE_APP " + sq(b.packageName) + "; " +
-                "echo '[3/6] suporte do aparelho'; " +
-                "am supports-split-screen-multi-window 2>&1; " +
-                "echo '[4/6] abrindo A como primário'; " +
-                "am start -W --windowingMode 3 -n " + sq(a.component.flattenToString()) + " 2>&1; " +
-                "sleep 1; " +
-                "echo '[5/6] abrindo B como secundário'; " +
-                "am start -W --windowingMode 4 -n " + sq(b.component.flattenToString()) + " 2>&1; " +
-                "echo '[6/6] estado resumido'; " +
-                "dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity|windowingMode' | head -n 60";
+        confirm("Tentar divisão de tela?",
+                "O aplicativo verificará o suporte informado pelo Android e escolherá uma tentativa conforme a versão. " +
+                "Não modificará as políticas de redimensionamento dos aplicativos A e B nesta ação. " +
+                "Confira o resultado visualmente; alguns fabricantes exigem iniciar a divisão pelos aplicativos recentes.",
+                () -> runShell(MultiWindowLaunchCommand.build(a.component.flattenToString(), b.component.flattenToString())));
+    }
 
-        runShell(command);
+    private void openRecents() {
+        if (!SplitAccessibilityService.openRecents()) {
+            toast("Abra os aplicativos recentes pelo controle de navegação do Android. Se desejar, habilite o alternador em Acessibilidade.");
+        }
     }
 
     // Comandos importados do MEGA3-Split-Rescue v0.3, adaptados ao UserService
     // existente. O diagnóstico não modifica configurações do aparelho.
-    private String mega3SplitDiagnosticCommand() {
-        return "echo '=== MEGA3 SPLIT: DIAGNOSTICO ==='; " +
+    private String multiWindowDiagnosticCommand() {
+        return "echo '=== MULTI-JANELA: DIAGNOSTICO ==='; " +
+                "echo SDK=$(getprop ro.build.version.sdk); " +
+                "echo FABRICANTE=$(getprop ro.product.manufacturer); " +
                 "id; " +
                 "echo '--- Android / aparelho ---'; " +
                 "getprop ro.product.model; getprop ro.build.version.release; " +
@@ -575,7 +581,7 @@ public class MainActivity extends Activity {
     }
 
     // Nenhum comando é executado sem o toque e a confirmação explícitos.
-    private String mega3SplitRepairCommand() {
+    private String multiWindowRepairCommand() {
         return SplitRepairCommand.verifiedFlags();
     }
 
@@ -589,10 +595,7 @@ public class MainActivity extends Activity {
     }
 
     private void toggleSplitScreenFromAccessibility() {
-        boolean accepted = SplitAccessibilityService.toggleSplitScreen();
-        String message = accepted
-                ? "Android aceitou o pedido de alternar divisão. Confira a tela: não é confirmação de recuperação."
-                : "Ação recusada ou serviço desligado. Ative o alternador nas configurações de Acessibilidade.";
+        String message = SplitAccessibilityService.toggleSplitScreen();
         appendLog("Alternador split-screen: " + message);
         if (output != null) output.setText(message);
         toast(message);

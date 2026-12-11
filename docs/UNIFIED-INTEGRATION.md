@@ -29,3 +29,6 @@ LibADB now vendored as :modules:localadb (upstream 3.1.1). Transport lifecycle p
 
 ## Native WireGuard LAB and coexistence APK
 Imported pinned Go/JNI build from Soberania, including source, go.sum and licensing notes. Dedicated CI stages arm64-v8a and x86_64 libraries in the unified integrationLab APK; the existing M0 UI checks native availability only. No real peer, default route, DNS enforcement, Tor, or traffic protection yet. Standard debug artifact and native lab are distinct. The integrationLab variant has applicationId suffix .lab so the owner's installed original can remain intact; do not run two SOS services or two VPNs simultaneously. Debug signing is ephemeral unless a private release key is configured. No uninstallation or data migration required for a separate test install.
+
+## 11/12 — módulo universal de janelas
+Nome MEGA3 removido da interface; preservado como proveniência. Estratégia explícita por SDK e capacidade, fallback manual quando necessário, sem alterar compat automaticamente na tentativa de split. Acessibilidade verifica ações disponíveis a partir de API 30; recentes como alternativa. Entrada principal de instalação passa a ser ADB, fluxo convencional rotulado como alternativa. Testes novos executam comandos com simuladores de am/getprop. Compatibilidade física ainda pendente.

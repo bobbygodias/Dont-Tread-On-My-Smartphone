@@ -51,11 +51,11 @@ variant LAB:   org.donttreadonmysmartphone.app.lab
 
 O Soberania e o SOS Toque foram incorporados como módulos internos opcionais nesta branch. Seus repositórios originais permanecem preservados.
 
-## Integração MEGA3 Split Rescue (em validação)
+## Gerenciamento avançado de janelas e multitarefa (em validação)
 
-A branch de integração `feature/mega3-split-integration-20261122` incorpora ao aplicativo principal o diagnóstico específico de multi-janela, as flags do Android 15/DokeOS e o alternador opcional por Acessibilidade que existiam no projeto [MEGA3 Split Rescue](https://github.com/bobbygodias/MEGA3-Split-Rescue).
+O módulo é destinado a Android 8+ de qualquer fabricante, conforme as capacidades disponíveis. Sua origem histórica é o projeto [MEGA3 Split Rescue](https://github.com/bobbygodias/MEGA3-Split-Rescue).
 
-- **O defeito continua aberto**: o Blackview MEGA 3 dividia a tela antes, deixou de fazê-lo sem atualização conhecida, e a v0.3-debug do resgate separado não solucionou a falha.
+- **O defeito no aparelho de referência continua aberto**: o Blackview MEGA 3 dividia a tela antes, deixou de fazê-lo sem atualização conhecida, e a v0.3-debug do resgate separado não solucionou a falha.
 - O diagnóstico é **somente leitura**; o reparo exige toque e confirmação e registra os resultados. Nenhum teste no tablet foi realizado por esta integração.
 - O serviço de Acessibilidade não lê janelas e serve apenas para solicitar a ação global de alternar a divisão da tela, mediante acionamento explícito.
 - A integração aproveita o `ShellUserService` do Dont-Tread; **não copia** o motor reflexivo/instável do protótipo separado.
@@ -153,3 +153,6 @@ A variante LAB pode coexistir com o app anterior; não executar dois SOS ou duas
 ## Licença
 
 Consulte [LICENSE](LICENSE).
+
+### Estratégias por capacidade
+O botão de divisão consulta o suporte informado pelo sistema; em Android 9–11 tenta modos legados e em Android 12L+ tenta lançamento adjacente. Android 8/8.1 e 12.0, suporte negado ou indeterminado: usar recentes/diagnóstico. Nenhuma tentativa modifica automaticamente políticas de compatibilidade dos apps. Aceitação de lançamento não prova divisão de tela. Testes de shell simulam essas decisões, não o WindowManager real.
