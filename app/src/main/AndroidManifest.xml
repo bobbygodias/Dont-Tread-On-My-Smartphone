@@ -4,11 +4,7 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-<queries>
-        <package android:name="moe.shizuku.privileged.api" />
-    </queries>
-
-    <application
+<application
         android:name=".DtomsApplication"
         android:usesCleartextTraffic="false"
         android:allowBackup="false"

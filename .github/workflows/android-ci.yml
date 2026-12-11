@@ -56,6 +56,20 @@ jobs:
       - name: Compile Dont-Tread-On-My-Smartphone
         run: gradle --no-daemon :app:assembleDebug :app:assembleIntegrationLab :app:testDebugUnitTest :modules:soberania:testDebugUnitTest
 
+      - name: Verify independent non-debuggable LAB manifest
+        run: |
+          APK="$(find app/build/outputs/apk/integrationLab -name '*.apk' -type f | head -n 1)"
+          test -n "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > /tmp/dtoms-manifest.txt
+          if grep -Ei 'moe\.shizuku|rikka\.shizuku' /tmp/dtoms-manifest.txt; then
+            echo "Unexpected external Shizuku reference in LAB manifest"; exit 1
+          fi
+          if grep 'android:debuggable.*0xffffffff' /tmp/dtoms-manifest.txt; then
+            echo "LAB must not be debuggable"; exit 1
+          fi
+          "$AAPT" dump badging "$APK" | grep "package: name='org.donttreadonmysmartphone.app.lab'"
       - name: Test SOS pure Java core
         run: |
           mkdir -p /tmp/sos-classes
