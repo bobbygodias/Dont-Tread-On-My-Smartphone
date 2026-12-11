@@ -41,11 +41,12 @@ public final class LocalAdbPairService extends Service {
     }
     @Override public int onStartCommand(Intent intent,int flags,int id){
         startForeground(ID,builder(this).setOngoing(true).setContentText("Conferindo autorização de pareamento local.").build());
-        if(!consume(intent)||Build.VERSION.SDK_INT<30){finishPair("Pareamento expirado ou indisponível.");return START_NOT_STICKY;}
+        if(!consume(intent)||Build.VERSION.SDK_INT<30){LocalAdbEvents.add(LocalAdbEvents.Event.PAIR_REQUEST_INVALID);finishPair("Pareamento expirado ou indisponível.");return START_NOT_STICKY;}
         Bundle results=RemoteInput.getResultsFromIntent(intent);
         CharSequence input=results==null?null:results.getCharSequence(INPUT);
         String[] fields=input==null?new String[0]:input.toString().trim().split("\\s+");
         if(fields.length!=2||!fields[0].matches("[0-9]{1,5}")||!fields[1].matches("[0-9]{6}")){
+            LocalAdbEvents.add(LocalAdbEvents.Event.PAIR_REQUEST_INVALID);
             finishPair("Formato inválido. Prepare outra notificação.");return START_NOT_STICKY;
         }
         final int port=Integer.parseInt(fields[0]); final String code=fields[1];

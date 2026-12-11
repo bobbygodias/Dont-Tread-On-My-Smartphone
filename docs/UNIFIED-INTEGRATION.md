@@ -35,3 +35,6 @@ Nome MEGA3 removido da interface; preservado como proveniência. Estratégia exp
 
 ## Interface e variante de teste
 Aplicadas áreas seguras de barras, recortes e teclado em telas principal, ADB e Soberania (SOS já possuía tratamento próprio). Variante .lab identificada visualmente pelo nome LAB. Novos testes de execução do rollback das flags usam settings simulado; não alteram Android real. Não houve teste visual físico.
+
+## Diagnósticos de teste do motor ADB
+Correção de APIs Java dos testes de janelas (falha de compilação em 48720935580, build nativo 48720935552 aprovado). Novo log local em memória, limitado a 128 eventos enumerados; inclui códigos de erro padronizados do Package Manager, mas não porta/código de pareamento, chave ou texto arbitrário. Exportação TXT na própria tela ADB e no relatório principal. Reconexão recria identidade em memória após fechar o transporte; não remove a autorização do Android. Testes físicos continuam necessários. O log shell avançado preexistente pode conter dados sensíveis e deve ser revisado antes de compartilhar.

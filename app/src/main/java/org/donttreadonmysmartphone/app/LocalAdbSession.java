@@ -43,27 +43,45 @@ final class LocalAdbSession {
     synchronized void pair(int port, String code) throws Exception {
         checkApi(); checkPort(port);
         if (code == null || !code.matches("[0-9]{6}")) throw new IllegalArgumentException("Informe os seis dígitos do Android.");
-        if (!manager().pair(HOST,port,code)) throw new IOException("Pareamento recusado.");
+        if (ready) throw new IOException("Desconecte a sessão antes de parear.");
+        LocalAdbEvents.add(LocalAdbEvents.Event.PAIR_STARTED);
+        try {
+            if (!manager().pair(HOST,port,code)) throw new IOException("Pareamento recusado.");
+            LocalAdbEvents.add(LocalAdbEvents.Event.PAIR_OK);
+        } catch (Exception e) {
+            LocalAdbEvents.add(LocalAdbEvents.Event.PAIR_FAILED);
+            throw e;
+        }
     }
     synchronized void connect(int port) throws Exception {
         checkApi(); checkPort(port);
-        if (ready) throw new IOException("Desconecte a sessão atual antes de conectar novamente.");
-        Manager m = manager();
-        if (m.isConnected()) m.disconnect();
+        if (ready && manager != null && manager.isConnected()) throw new IOException("Desconecte a sessão atual antes de conectar novamente.");
+        ready = false;
+        LocalAdbEvents.add(LocalAdbEvents.Event.CONNECT_STARTED);
+        Manager m = null;
         try {
+            // A disconnected transport may have destroyed its key object.
+            if (manager != null) {
+                try { manager.close(); } finally { manager = null; }
+            }
+            m = manager();
             if (!m.connect(HOST,port)) throw new IOException("Conexão ADB não confirmada.");
             Result result = exchange("id -u",null,20);
             if (result.exit != 0 || !"2000".equals(result.output.trim())) throw new IOException("UID shell 2000 não confirmado.");
             ready = true;
+            LocalAdbEvents.add(LocalAdbEvents.Event.CONNECT_UID_2000);
         } catch (Exception e) {
             ready = false;
-            try { m.disconnect(); } catch (Exception ignored) {}
+            LocalAdbEvents.add(LocalAdbEvents.Event.CONNECT_FAILED);
+            if (m != null) { try { m.close(); } catch (Exception ignored) {} }
+            manager = null;
             throw e;
         }
     }
     synchronized void disconnect() throws Exception {
         ready = false;
-        if (manager != null) { manager.disconnect(); manager = null; }
+        try { if (manager != null) manager.close(); }
+        finally { manager = null; LocalAdbEvents.add(LocalAdbEvents.Event.DISCONNECTED); }
     }
     synchronized String execute(String command) throws Exception {
         requireReady();
@@ -76,9 +94,16 @@ final class LocalAdbSession {
         long size = apk.length();
         if (!apk.isFile() || size <= 0 || size > MAX_APK) throw new IOException("APK ausente, vazio ou acima do limite de 1 GiB.");
         // Standard Android package installation; never change verifier, downgrade or signature rules.
-        Result r = exchange("cmd package install -r -S "+size,apk,600);
-        if (r.exit != 0 || !Pattern.compile("(?m)^Success\\s*$").matcher(r.output).find())
+        LocalAdbEvents.add(LocalAdbEvents.Event.INSTALL_STARTED);
+        Result r;
+        try { r = exchange("cmd package install -r -S "+size,apk,600); }
+        catch (Exception e) { LocalAdbEvents.add(LocalAdbEvents.Event.INSTALL_UNCONFIRMED); throw e; }
+        if (r.exit != 0 || !Pattern.compile("(?m)^Success\\s*$").matcher(r.output).find()) {
+            Matcher failure = Pattern.compile("\\bINSTALL_(?:FAILED|PARSE_FAILED)_[A-Z0-9_]{1,100}\\b").matcher(r.output);
+            LocalAdbEvents.add(LocalAdbEvents.Event.INSTALL_REFUSED, failure.find() ? failure.group() : null);
             return "Instalação não confirmada pelo Android (exit="+r.exit+").\n"+r.output;
+        }
+        LocalAdbEvents.add(LocalAdbEvents.Event.INSTALL_OK);
         return "Android informou instalação bem-sucedida.\n"+r.output;
     }
     private void requireReady() throws IOException {

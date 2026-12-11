@@ -176,7 +176,7 @@ public class MainActivity extends Activity {
                             Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 } catch (Throwable ignored) {
                 }
-                appendLog("APK selecionado: " + selectedApkUri);
+                appendLog("APK selecionado pelo proprietário.");
                 installSelectedApk();
             }
             return;
@@ -839,7 +839,7 @@ public class MainActivity extends Activity {
                 String report = buildReportText();
                 out.write(report.getBytes(StandardCharsets.UTF_8));
                 out.flush();
-                appendLog("Relatório exportado: " + uri);
+                appendLog("Relatório exportado.");
                 runOnUiThread(() -> toast("Relatório TXT salvo."));
             } catch (Throwable t) {
                 appendLog("Falha ao exportar relatório: " + t);
@@ -878,6 +878,7 @@ public class MainActivity extends Activity {
         synchronized (sessionLog) {
             report.append(sessionLog);
         }
+        report.append("\n=== EVENTOS DO MOTOR ADB LOCAL ===\n").append(LocalAdbEvents.snapshot());
         return report.toString();
     }
 
@@ -885,6 +886,7 @@ public class MainActivity extends Activity {
         synchronized (sessionLog) {
             sessionLog.setLength(0);
         }
+        LocalAdbEvents.clear();
         appendLog("Log limpo pelo usuário.");
         if (output != null) output.setText("Log da sessão limpo.");
     }

@@ -15,7 +15,7 @@ import java.util.concurrent.*;
 
 /** Private screen. The user initiates pairing, connection and every installation. */
 public final class LocalAdbActivity extends Activity {
-    private static final int PICK_APK=171;
+    private static final int PICK_APK=171, EXPORT_LOG=173;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private TextView status;
     private EditText pairPort,code,connectPort;
@@ -62,6 +62,11 @@ public final class LocalAdbActivity extends Activity {
                 .setType("application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivityForResult(i,PICK_APK);
         });
+        button("Exportar diagnóstico ADB em TXT",()->{
+            Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain").putExtra(Intent.EXTRA_TITLE,"DTOMS-ADB-diagnostico.txt");
+            startActivityForResult(intent,EXPORT_LOG);
+        });
         button("Voltar à administração",this::finish);
         if(Build.VERSION.SDK_INT<30)status.setText("Android 8–10: pareamento local nativo indisponível. Use o instalador Android ou um backend autorizado compatível.");
     }
@@ -80,6 +85,22 @@ public final class LocalAdbActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==EXPORT_LOG && result==RESULT_OK && data!=null && data.getData()!=null){
+            final android.net.Uri uri=data.getData();
+            io.execute(()->{
+                String message;
+                try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+                    if(out==null)throw new IOException("Arquivo indisponível.");
+                    String report="DTOMS — diagnóstico ADB local\nAndroid: "+Build.VERSION.RELEASE+" / API "+Build.VERSION.SDK_INT
+                        +"\nModelo: "+Build.MANUFACTURER+" "+Build.MODEL+"\n"+LocalAdbEvents.snapshot();
+                    out.write(report.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    message="Relatório ADB salvo.";
+                }catch(Exception e){message="Falha ao salvar relatório ADB.";}
+                final String value=message;
+                runOnUiThread(()->{if(!isFinishing()&&!isDestroyed())status.setText(value);});
+            });
+            return;
+        }
         if(request!=PICK_APK||result!=RESULT_OK||data==null||data.getData()==null||busy)return;
         busy=true;status.setText("Conferindo o APK...");
         io.execute(()->{
@@ -95,6 +116,7 @@ public final class LocalAdbActivity extends Activity {
                 PackageInfo info=getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(),0);
                 if(info==null||total<=0)throw new IOException("APK único inválido ou incompatível.");
                 StringBuilder hash=new StringBuilder();for(byte b:sha.digest())hash.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+                LocalAdbEvents.add(LocalAdbEvents.Event.APK_PREPARED);
                 final File apk=file;
                 String description=info.packageName+"\nVersão: "+info.versionName+"\nBytes: "+total+"\nSHA-256: "+hash+"\n\nUm APK pode conter código nocivo. O Android ainda pode recusar a instalação por assinatura, política ou compatibilidade. Esta ação pode atualizar um aplicativo existente. Confirme somente se você confia na origem.";
                 runOnUiThread(()->{
@@ -102,14 +124,14 @@ public final class LocalAdbActivity extends Activity {
                     if(isFinishing()||isDestroyed()){apk.delete();return;}
                     pending=apk;
                     AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Autorizar instalação por ADB")
-                        .setMessage(description).setNegativeButton("Cancelar",(d,w)->deletePending())
+                        .setMessage(description).setNegativeButton("Cancelar",(d,w)->{LocalAdbEvents.add(LocalAdbEvents.Event.APK_CANCELLED);deletePending();})
                         .setPositiveButton("Instalar",(d,w)->{
                             pending=null;run(()->{try{return session.install(apk);}finally{apk.delete();}});
                         }).create();
-                    dialog.setOnCancelListener(d->deletePending());dialog.show();
+                    dialog.setOnCancelListener(d->{LocalAdbEvents.add(LocalAdbEvents.Event.APK_CANCELLED);deletePending();});dialog.show();
                     status.setText("Confirme o APK selecionado.");
                 });
-            } catch(Exception e){if(file!=null)file.delete();String value=e.getMessage();runOnUiThread(()->{busy=false;if(!isFinishing()&&!isDestroyed())status.setText("APK não preparado: "+value);});}
+            } catch(Exception e){LocalAdbEvents.add(LocalAdbEvents.Event.APK_PREPARATION_FAILED);if(file!=null)file.delete();String value=e.getMessage();runOnUiThread(()->{busy=false;if(!isFinishing()&&!isDestroyed())status.setText("APK não preparado: "+value);});}
         });
     }
     private void deletePending(){if(pending!=null){pending.delete();pending=null;}}
