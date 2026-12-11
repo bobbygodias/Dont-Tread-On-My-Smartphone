@@ -39,6 +39,9 @@
                 android:resource="@xml/split_accessibility_service" />
         </service>
 
+        <service android:name=".LocalAdbPairService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-requested local ADB pairing from notification, allowing the system pairing dialog to stay open" />
+        </service>
         <activity android:name=".LocalAdbActivity" android:exported="false" android:resizeableActivity="true" />
 
         <activity

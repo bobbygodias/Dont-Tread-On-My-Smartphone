@@ -34,7 +34,15 @@ public final class LocalAdbActivity extends Activity {
         text("Somente o próprio aparelho (127.0.0.1). Android 11+ com Depuração sem fio disponível. Não concede root. Não altera Play Protect nem regras de assinatura. Revogue o pareamento nas opções do Android quando não precisar.",16);
         status=text(session.isReady()?"UID 2000 verificado":"Desconectado",18);
         button("Abrir opções do desenvolvedor",()->startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)));
-        text("1. Na Depuração sem fio, escolha Parear dispositivo com código. Informe a porta de pareamento e os seis dígitos. A tela de pareamento deve permanecer disponível; alguns fabricantes exigem multitarefa.",16);
+        text("1. Prepare a notificação de pareamento e abra as opções do desenvolvedor. Na Depuração sem fio, escolha Parear dispositivo com código. Na notificação, responda com a porta de pareamento e o código separados por espaço. Assim não é necessário alternar de aplicativo; se o fabricante bloquear a resposta, use os campos manuais.",16);
+        button("Preparar notificação de pareamento",()->{
+            if(Build.VERSION.SDK_INT<30){status.setText("Requer Android 11+.");return;}
+            if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},172);return;
+            }
+            LocalAdbPairService.prepare(this);
+            status.setText("Notificação preparada. Abra a Depuração sem fio. Não envie o código a ninguém.");
+        });
         pairPort=field("Porta de pareamento",false); code=field("Código de seis dígitos",true);
         button("Parear com autorização",()->{
             String secret=code.getText().toString();code.setText("");

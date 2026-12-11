@@ -70,17 +70,18 @@ public class MainActivity extends Activity {
     private ComponentName adminComponent;
 
     private final Shizuku.OnBinderReceivedListener binderReceived = () -> {
+        if (useLocalAdb) return;
         renderStatus("Shizuku detectado. Verificando autorização...");
         ensureShizukuPermission();
     };
 
     private final Shizuku.OnBinderDeadListener binderDead = () -> {
         controlService = null;
-        renderStatus("Shizuku desconectado.");
+        if (!useLocalAdb) renderStatus("Shizuku desconectado.");
     };
 
     private final Shizuku.OnRequestPermissionResultListener permissionResult = (requestCode, grantResult) -> {
-        if (requestCode != SHIZUKU_REQUEST) return;
+        if (requestCode != SHIZUKU_REQUEST || useLocalAdb) return;
         if (grantResult == PERMISSION_GRANTED) {
             bindShellService();
         } else {
@@ -119,6 +120,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        useLocalAdb = getPreferences(MODE_PRIVATE).getBoolean("local_backend", Build.VERSION.SDK_INT >= 30);
 
         devicePolicyManager = (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
         adminComponent = new ComponentName(this, OwnerDeviceAdminReceiver.class);
@@ -134,7 +136,9 @@ public class MainActivity extends Activity {
         Shizuku.addBinderDeadListener(binderDead);
         Shizuku.addRequestPermissionResultListener(permissionResult);
 
-        if (!Shizuku.pingBinder()) {
+        if (useLocalAdb) {
+            renderStatus(LocalAdbSession.get(this).isReady() ? "ADB local escolhido: UID 2000." : "ADB local escolhido: abra o motor próprio para parear e conectar.");
+        } else if (!Shizuku.pingBinder()) {
             renderStatus("Shizuku ainda não está disponível. Inicie-o e volte para cá.");
         }
     }
@@ -229,10 +233,11 @@ public class MainActivity extends Activity {
         root.addView(button("Motor próprio ADB local — parear / instalar", v -> startActivity(new Intent(this, LocalAdbActivity.class))));
         root.addView(button("Usar ADB local nas operações administrativas", v -> {
             useLocalAdb = true;
+            getPreferences(MODE_PRIVATE).edit().putBoolean("local_backend", true).apply();
             renderStatus(LocalAdbSession.get(this).isReady() ? "Backend escolhido: ADB local UID 2000." : "ADB local selecionado, ainda desconectado. Abra o motor próprio.");
         }));
-        root.addView(button("Usar Shizuku externo (alternativa)", v -> { useLocalAdb=false; ensureShizukuPermission(); }));
-        root.addView(button("Autorizar / reconectar Shizuku", v -> { useLocalAdb=false; ensureShizukuPermission(); }));
+        root.addView(button("Usar Shizuku externo (alternativa)", v -> { useLocalAdb=false; getPreferences(MODE_PRIVATE).edit().putBoolean("local_backend",false).apply(); ensureShizukuPermission(); }));
+        root.addView(button("Autorizar / reconectar Shizuku", v -> { useLocalAdb=false; getPreferences(MODE_PRIVATE).edit().putBoolean("local_backend",false).apply(); ensureShizukuPermission(); }));
         root.addView(button("Abrir Opções do desenvolvedor", v -> openDeveloperSettings()));
         root.addView(button("Diagnóstico do aparelho", v -> runShell(diagnosticCommand())));
         root.addView(button("Recarregar lista de aplicativos", v -> loadInstalledApps()));
@@ -344,7 +349,7 @@ public class MainActivity extends Activity {
         root.addView(dangerButton("A: DESATIVAR PARA O USUÁRIO 0", v ->
                 withA(a -> confirm(
                         "Desativar " + a.label + "?",
-                        "O aplicativo pode desaparecer do launcher e deixar de funcionar até ser reativado.",
+                        "O aplicativo pode desaparecer do launcher e deixar de funcionar até ser reativado." + (BuildConfig.APPLICATION_ID.equals(a.packageName) ? " ATENÇÃO: desativar este aplicativo também desativa SOS Toque e Soberania; você precisará de outro método para reativá-lo." : ""),
                         () -> runShell(
                                 "pm disable-user --user 0 " + sq(a.packageName) +
                                 "; pm list packages -d | grep -F " + sq(a.packageName))))));
@@ -616,8 +621,7 @@ public class MainActivity extends Activity {
                 "echo '--- active admins ---'; " +
                 "(dpm list active-admins 2>&1 || true); " +
                 "echo '--- users ---'; pm list users; " +
-                "echo '--- accounts hint ---'; " +
-                "dumpsys account 2>/dev/null | head -n 80";
+                "echo '--- accounts omitted from report ---'";
     }
 
     private String fullDiagnosticCommand() {
@@ -749,7 +753,7 @@ public class MainActivity extends Activity {
     private void requestAndroidUninstall(AppEntry app) {
         confirm(
                 "Desinstalar " + app.label + "?",
-                "O pedido será entregue ao desinstalador oficial do Android. O sistema exibirá a confirmação final.",
+                "O pedido será entregue ao desinstalador oficial do Android. O sistema exibirá a confirmação final." + (BuildConfig.APPLICATION_ID.equals(app.packageName) ? " ATENÇÃO: remover este aplicativo encerra também SOS Toque e Soberania e apaga suas configurações locais." : ""),
                 () -> {
                     try {
                         Intent intent = new Intent(Intent.ACTION_DELETE);
