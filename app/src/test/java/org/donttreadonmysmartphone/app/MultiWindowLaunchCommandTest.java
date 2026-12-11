@@ -6,12 +6,19 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
 public class MultiWindowLaunchCommandTest {
+    private static void writeText(Path path, String text) throws java.io.IOException {
+        Files.write(path, text.getBytes(StandardCharsets.UTF_8));
+    }
+    private static String readText(Path path) throws java.io.IOException {
+        return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+    }
+
     private String run(String sdk,String support,String fail) throws Exception {
         Path dir=Files.createTempDirectory("dtoms-window-");
         try {
             Path props=dir.resolve("getprop"), am=dir.resolve("am");
-            Files.writeString(props,"#!/bin/sh\necho "+sdk+"\n");
-            Files.writeString(am,"#!/bin/sh\nif [ \"$1\" = supports-split-screen-multi-window ]; then echo "+support+"; exit 0; fi\necho \"CALL:$*\"\n"+fail+"\nexit 0\n");
+            writeText(props,"#!/bin/sh\necho "+sdk+"\n");
+            writeText(am,"#!/bin/sh\nif [ \"$1\" = supports-split-screen-multi-window ]; then echo "+support+"; exit 0; fi\necho \"CALL:$*\"\n"+fail+"\nexit 0\n");
             props.toFile().setExecutable(true);am.toFile().setExecutable(true);
             ProcessBuilder pb=new ProcessBuilder("sh","-c",MultiWindowLaunchCommand.build("org.one/.Main","org.two/.Main"));
             pb.environment().put("PATH",dir+":"+System.getenv("PATH"));

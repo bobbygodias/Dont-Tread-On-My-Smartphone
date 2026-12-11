@@ -7,13 +7,20 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
 public class SplitRepairExecutionTest {
+    private static void writeText(Path path, String text) throws java.io.IOException {
+        Files.write(path, text.getBytes(StandardCharsets.UTF_8));
+    }
+    private static String readText(Path path) throws java.io.IOException {
+        return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
+    }
+
     private String simulate(String oldA,String oldB,boolean failB) throws Exception {
         Path dir=Files.createTempDirectory("dtoms-flags-");
         try {
-            Files.writeString(dir.resolve("force_resizable_activities"),oldA);
-            Files.writeString(dir.resolve("enable_non_resizable_multi_window"),oldB);
+            writeText(dir.resolve("force_resizable_activities"),oldA);
+            writeText(dir.resolve("enable_non_resizable_multi_window"),oldB);
             Path settings=dir.resolve("settings");
-            Files.writeString(settings, """
+            writeText(settings, """
                     #!/bin/sh
                     target="$MOCK_STATE/$3"
                     case "$1" in
@@ -33,8 +40,8 @@ public class SplitRepairExecutionTest {
             pb.redirectErrorStream(true);
             Process proc=pb.start();
             if(!proc.waitFor(10,TimeUnit.SECONDS)){proc.destroyForcibly();fail("timeout");}
-            return "exit="+proc.exitValue()+" A="+Files.readString(dir.resolve("force_resizable_activities"))
-                +" B="+Files.readString(dir.resolve("enable_non_resizable_multi_window"))+"\n"
+            return "exit="+proc.exitValue()+" A="+readText(dir.resolve("force_resizable_activities"))
+                +" B="+readText(dir.resolve("enable_non_resizable_multi_window"))+"\n"
                 +new String(proc.getInputStream().readAllBytes(),StandardCharsets.UTF_8);
         } finally {
             for(String path:new String[]{"settings","force_resizable_activities","enable_non_resizable_multi_window"}) Files.deleteIfExists(dir.resolve(path));
