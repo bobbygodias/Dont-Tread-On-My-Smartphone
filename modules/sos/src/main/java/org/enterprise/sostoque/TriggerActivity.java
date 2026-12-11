@@ -21,7 +21,7 @@ import java.util.Locale;
 
 public final class TriggerActivity extends Activity {
     static boolean active;
-    private boolean owns,completed,training,sensorTest;
+    private boolean owns,completed,training,sensorTest,knockTest;
     private int contact;
     private String number,name;
     private long deadline;
@@ -31,6 +31,12 @@ public final class TriggerActivity extends Activity {
     static void open(Context c,int contact,boolean training,boolean sensorTest) {
         if(active) return;
         Intent i=new Intent(c,TriggerActivity.class).putExtra("contact",contact).putExtra("training",training).putExtra("sensor_test",sensorTest);
+        if(!(c instanceof Activity))i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        c.startActivity(i);
+    }
+    static void openKnockTest(Context c) {
+        if(active)return;
+        Intent i=new Intent(c,TriggerActivity.class).putExtra("training",true).putExtra("sensor_test",true).putExtra("knock_test",true);
         if(!(c instanceof Activity))i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         c.startActivity(i);
     }
@@ -44,12 +50,14 @@ public final class TriggerActivity extends Activity {
         contact=Math.max(0,Math.min(2,getIntent().getIntExtra("contact",Prefs.primary(this))));
         training=getIntent().getBooleanExtra("training",false);
         sensorTest=getIntent().getBooleanExtra("sensor_test",false);
+        knockTest=getIntent().getBooleanExtra("knock_test",false);
+        if(knockTest)training=true;
         number=Prefs.number(this,contact); name=Prefs.name(this,contact);
         // A process recreation must never replay a pending call.
         if(state!=null) { completed=true; result("Ação interrompida", "Toque novamente no SOS se ainda precisar chamar.");return; }
         if(!training && number.isEmpty()) { completed=true;result("Contato não configurado","Abra Contatos e ajustes para escolher um telefone.");return; }
         if(sensorTest) {
-            completed=true; result("Sensor respondeu", "Os cinco gestos foram detectados com a tela apagada e bloqueada. Nenhuma ligação foi feita. Agora você pode ativar o modo real no início do app.");
+            completed=true; result(knockTest?"Cinco batidas detectadas":"Sensor respondeu", knockTest?"As cinco batidas físicas foram reconhecidas com a tela apagada e bloqueada. Nenhuma ligação foi feita. Este modo ainda é experimental.":"Os cinco gestos foram detectados com a tela apagada e bloqueada. Nenhuma ligação foi feita. Agora você pode ativar o modo real no início do app.");
             speak("Teste concluído. O sensor respondeu com a tela apagada. Nenhuma ligação foi feita.");
             return;
         }
@@ -128,7 +136,7 @@ public final class TriggerActivity extends Activity {
         // A completed screen can remain behind the phone app; it must not block later SOS gestures.
         if(owns){active=false;owns=false;}
     }
-    @Override public void onResume() { super.onResume(); if(sensorTest && owns)Prefs.get(this).edit().putBoolean("screen_off_verified",true).apply(); }
+    @Override public void onResume() { super.onResume(); if(sensorTest && owns)Prefs.get(this).edit().putBoolean(knockTest?"knock_screen_off_verified":"screen_off_verified",true).apply(); }
     @Override public void onSaveInstanceState(Bundle b) { b.putBoolean("do_not_repeat",true);super.onSaveInstanceState(b); }
     @Override public void onDestroy() { handler.removeCallbacksAndMessages(null);if(speech!=null){speech.stop();speech.shutdown();}if(owns)active=false;super.onDestroy(); }
 }

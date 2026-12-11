@@ -73,7 +73,7 @@ jobs:
       - name: Test SOS pure Java core
         run: |
           mkdir -p /tmp/sos-classes
-          javac -d /tmp/sos-classes modules/sos/src/main/java/org/enterprise/sostoque/{Numbers,TapSequence,ProximitySequence}.java modules/sos/tests/CoreTests.java
+          javac -d /tmp/sos-classes modules/sos/src/main/java/org/enterprise/sostoque/{Numbers,TapSequence,ProximitySequence,FiveKnockDetector,MotionMagnitude}.java modules/sos/tests/CoreTests.java
           java -cp /tmp/sos-classes org.enterprise.sostoque.CoreTests
 
       - name: Upload debug APK

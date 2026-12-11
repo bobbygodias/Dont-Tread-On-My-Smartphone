@@ -23,6 +23,30 @@ public final class CoreTests {
         p.reset();p.update(false,0);p.update(true,100);ok(p.update(false,5000)==0,"pocket ignored");
         p.reset();p.update(false,0);p.update(true,100);p.update(false,600);p.update(true,4000);ok(p.update(false,4400)<=1,"old sequence not reused");
         p.reset();p.update(false,0);p.update(true,100);p.update(true,200);p.update(true,300);ok(p.update(false,500)==1,"repeated near is one cover");
+        FiveKnockDetector k=new FiveKnockDetector(14,140,4000);
+        for(int i=0;i<5;i++){
+            long t=i*300;
+            k.update(0,t);k.update(0,t+60);
+            ok(k.update(20,t+80)==i+1,"five separated physical knocks");
+        }
+        k.reset();k.update(0,0);k.update(0,60);ok(k.update(20,80)==1,"first rising edge");
+        for(long t=100;t<2000;t+=20)ok(k.update(20,t)==0,"sustained impact never retriggers");
+        k.reset();k.update(0,0);k.update(0,60);k.update(20,80);k.update(0,100);k.update(0,160);
+        ok(k.update(20,180)==0,"debounce rejects close second crossing");
+        k.reset();k.update(0,0);k.update(0,60);k.update(20,80);k.update(0,1000);k.update(0,1060);
+        ok(k.update(20,1080)==1,"sensor gap clears partial sequence");
+        k=new FiveKnockDetector(14,140,1000);
+        for(long t=0;t<=1250;t+=50){
+            int c=k.update(t%300==100?20:0,t);
+            if(t==1000)ok(c==4,"four impacts before expiration");
+            if(t==1200)ok(c==0,"quiet after window");
+        }
+        MotionMagnitude raw=new MotionMagnitude(false);
+        ok(Double.isNaN(raw.sample(0,0,9.8,0)),"gravity filter warmup");
+        ok(raw.sample(0,0,9.8,20)<0.001,"stationary raw sensor");
+        ok(raw.sample(20,0,9.8,40)>14,"raw impulse");
+        MotionMagnitude linear=new MotionMagnitude(true);
+        ok(Math.abs(linear.sample(3,4,0,0)-5)<0.001,"orientation independent magnitude");
         System.out.println("PASS: "+checks+" checks. No telephony or real contacts used.");
     }
 }

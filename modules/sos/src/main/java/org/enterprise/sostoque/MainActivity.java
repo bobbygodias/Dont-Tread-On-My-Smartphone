@@ -52,6 +52,7 @@ public final class MainActivity extends Activity {
     private String status(){
         String error=Prefs.get(this).getString("service_error","");
         String mode=OverlayService.mode();
+        if(OverlayService.KNOCK_TRAIN.equals(mode))return "LAB · Batidas físicas em teste. Bloqueie e apague a tela. Nenhuma ligação será feita.";
         if(OverlayService.ARMED.equals(mode))return "ATIVO · Sensor para tela apagada e bloqueada.\nCubra e descubra o topo cinco vezes.";
         if(OverlayService.TRAIN.equals(mode))return "TESTE EM ANDAMENTO · Nenhuma ligação.\nApague a tela e cubra/descubra o topo cinco vezes.";
         if(OverlayService.TOUCH.equals(mode))return "Botão flutuante ativo. Sensor para tela apagada DESATIVADO.";
@@ -65,13 +66,33 @@ public final class MainActivity extends Activity {
         Ui.text(l,Prefs.valid(this)?"Contato principal: "+Prefs.name(this,Prefs.primary(this)):"Primeiro, escolha quem deve receber a ligação.",20,Color.WHITE);
         Ui.button(l,Prefs.valid(this)?"Contatos e ajustes":"1. Escolher contato da agenda",Ui.CARD,()->settings());
         Sensor s=OverlayService.sensor(this);
-        if(s==null)Ui.text(l,"Sensor de aproximação não encontrado. O acionamento com tela apagada não está disponível neste aparelho.",19,Ui.AMBER);
+        if(s==null)Ui.text(l,"Sensor de aproximação não encontrado. O modo de proximidade não está disponível neste aparelho.",19,Ui.AMBER);
         else {
             Ui.text(l,"Com a tela apagada: cubra e descubra a parte superior do celular com a mão cinco vezes. Não é tocar no meio da tela.",19,Color.WHITE);
             Ui.button(l,"2. Testar sensor sem ligar",Ui.CARD,()->beginSensor(true));
             boolean tested=Prefs.get(this).getBoolean("screen_off_verified",false);
             Ui.text(l,tested?"Teste com tela apagada: passou. Falta conferir uma chamada real ao contato.":"O modo real só libera depois do teste no seu aparelho.",17,Ui.AMBER);
             Ui.button(l,"3. ATIVAR SOS com tela apagada",Ui.RED,()->beginSensor(false));
+        }
+        Ui.text(l,"LAB: cinco batidas físicas no aparelho",22,Ui.AMBER);
+        Sensor motion=OverlayService.motionSensor(this);
+        if(motion==null)Ui.text(l,"Android não disponibilizou sensor de movimento. Não é possível testar este modo.",18,Ui.AMBER);
+        else {
+            Ui.text(l,(motion.getType()==Sensor.TYPE_LINEAR_ACCELERATION?"Aceleração linear":"Acelerômetro com filtro de gravidade")+" · treinamento sem ligações. Bata suavemente na carcaça, sem derrubar o aparelho.",18,Color.WHITE);
+            android.widget.Spinner sensitivity=new android.widget.Spinner(this);
+            sensitivity.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Mais sensível (10 m/s²)","Padrão (14 m/s²)","Menos sensível (18 m/s²)"}));
+            int prior=Prefs.get(this).getInt("knock_threshold",14);sensitivity.setSelection(prior==10?0:prior==18?2:1);l.addView(sensitivity);
+            android.widget.Spinner duration=new android.widget.Spinner(this);
+            duration.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"4 segundos","6 segundos"}));
+            duration.setSelection(Prefs.get(this).getInt("knock_window",4000)==6000?1:0);l.addView(duration);
+            Ui.button(l,"Testar cinco batidas — sem ligação",Ui.CARD,()->{
+                if(OverlayService.running()){message("SOS em execução","Desative o modo atual antes de iniciar o teste.");return;}
+                Prefs.get(this).edit().putInt("knock_threshold",new int[]{10,14,18}[sensitivity.getSelectedItemPosition()])
+                    .putInt("knock_window",duration.getSelectedItemPosition()==1?6000:4000)
+                    .putBoolean("knock_screen_off_verified",false).apply();
+                beginKnockTest();
+            });
+            Ui.text(l,Prefs.get(this).getBoolean("knock_screen_off_verified",false)?"Teste de batidas aprovado neste aparelho. Chamadas ainda não habilitadas neste modo.":"Modo experimental: não use como proteção de emergência.",17,Ui.AMBER);
         }
         if(OverlayService.running())Ui.button(l,"DESATIVAR SOS",Ui.CARD,()->{
             Prefs.get(this).edit().putString("service_mode",OverlayService.OFF).apply();stopService(new Intent(this,OverlayService.class));handler.postDelayed(()->home(),150);
@@ -99,6 +120,20 @@ public final class MainActivity extends Activity {
             .setMessage("Na próxima tela, selecione SOS Toque e permita aparecer sobre outros aplicativos. Volte e toque novamente no teste.")
             .setPositiveButton("Abrir permissão",(d,w)->openSettings(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))))
             .setNegativeButton("Voltar",null).show();return false;
+    }
+    private void beginKnockTest(){
+        if(!overlayReady())return;
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},22);return;}
+        if(!OverlayService.batteryReady(this)){
+            new AlertDialog.Builder(this).setTitle("Escuta com tela apagada")
+                .setMessage("Autorize funcionamento sem otimização de bateria para o teste de três minutos. Pode aumentar consumo.")
+                .setPositiveButton("Permitir",(d,w)->openSettings(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName()))))
+                .setNegativeButton("Voltar",null).show();return;
+        }
+        new AlertDialog.Builder(this).setTitle("Treino de cinco batidas físicas")
+            .setMessage("Bloqueie e apague a tela. Espere dois segundos e dê cinco batidas suaves no aparelho dentro do intervalo escolhido. Não há vibração entre batidas para evitar que o motor interfira no sensor. Se funcionar, a tela mostrará a confirmação. Nenhuma ligação será feita.")
+            .setPositiveButton("Iniciar teste",(d,w)->{OverlayService.start(this,OverlayService.KNOCK_TRAIN);handler.postDelayed(()->home(),250);})
+            .setNegativeButton("Cancelar",null).show();
     }
     private void beginSensor(boolean training){
         if(OverlayService.sensor(this)==null){message("Sem sensor","Este aparelho não disponibilizou o sensor de aproximação.");return;}
