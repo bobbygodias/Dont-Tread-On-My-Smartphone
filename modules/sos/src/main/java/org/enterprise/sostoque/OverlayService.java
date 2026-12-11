@@ -115,7 +115,7 @@ public final class OverlayService extends Service implements SensorEventListener
                 cpu.setReferenceCounted(false);cpu.acquire(185000L);
             }
             double threshold=Prefs.get(this).getInt("knock_threshold",14);
-            long window=Prefs.get(this).getInt("knock_window",4000);
+            long window=0; // training only: no user-facing sequence deadline
             knocks=new FiveKnockDetector(threshold,140,window);
             motion=new MotionMagnitude(proximity.getType()==Sensor.TYPE_LINEAR_ACCELERATION);
             registered=sensors.registerListener(this,proximity,SensorManager.SENSOR_DELAY_GAME,0,handler);

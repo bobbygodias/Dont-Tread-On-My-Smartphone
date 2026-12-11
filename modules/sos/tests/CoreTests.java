@@ -41,6 +41,13 @@ public final class CoreTests {
             if(t==1000)ok(c==4,"four impacts before expiration");
             if(t==1200)ok(c==0,"quiet after window");
         }
+        k=new FiveKnockDetector(14,140,0);
+        int slowCount=0;
+        for(long t=0;t<=61000;t+=20){
+            int c=k.update(t%15000==100?20:0,t);
+            if(c>0){slowCount++;ok(c==slowCount,"slow intentional sequence without deadline");}
+        }
+        ok(slowCount==5,"five separated impacts over one minute in training");
         MotionMagnitude raw=new MotionMagnitude(false);
         ok(Double.isNaN(raw.sample(0,0,9.8,0)),"gravity filter warmup");
         ok(raw.sample(0,0,9.8,20)<0.001,"stationary raw sensor");

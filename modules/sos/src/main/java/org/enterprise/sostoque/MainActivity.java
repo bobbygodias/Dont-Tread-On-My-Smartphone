@@ -82,13 +82,11 @@ public final class MainActivity extends Activity {
             android.widget.Spinner sensitivity=new android.widget.Spinner(this);
             sensitivity.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Mais sensível (10 m/s²)","Padrão (14 m/s²)","Menos sensível (18 m/s²)"}));
             int prior=Prefs.get(this).getInt("knock_threshold",14);sensitivity.setSelection(prior==10?0:prior==18?2:1);l.addView(sensitivity);
-            android.widget.Spinner duration=new android.widget.Spinner(this);
-            duration.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"4 segundos","6 segundos"}));
-            duration.setSelection(Prefs.get(this).getInt("knock_window",4000)==6000?1:0);l.addView(duration);
+            Ui.text(l,"Sem prazo para completar as cinco batidas durante o treino. Pause se precisar. O treino termina após três minutos.",17,Ui.AMBER);
             Ui.button(l,"Testar cinco batidas — sem ligação",Ui.CARD,()->{
                 if(OverlayService.running()){message("SOS em execução","Desative o modo atual antes de iniciar o teste.");return;}
                 Prefs.get(this).edit().putInt("knock_threshold",new int[]{10,14,18}[sensitivity.getSelectedItemPosition()])
-                    .putInt("knock_window",duration.getSelectedItemPosition()==1?6000:4000)
+                     .remove("knock_window")
                     .putBoolean("knock_screen_off_verified",false).apply();
                 beginKnockTest();
             });
@@ -131,7 +129,7 @@ public final class MainActivity extends Activity {
                 .setNegativeButton("Voltar",null).show();return;
         }
         new AlertDialog.Builder(this).setTitle("Treino de cinco batidas físicas")
-            .setMessage("Bloqueie e apague a tela. Espere dois segundos e dê cinco batidas suaves no aparelho dentro do intervalo escolhido. Não há vibração entre batidas para evitar que o motor interfira no sensor. Se funcionar, a tela mostrará a confirmação. Nenhuma ligação será feita.")
+            .setMessage("Bloqueie e apague a tela. Espere dois segundos e dê cinco batidas suaves no aparelho, no seu ritmo. Não precisa contar segundos. Durante o treino, evite outras fontes de vibração do aparelho. O SOS não vibra entre batidas. Se funcionar, a tela mostrará a confirmação. Nenhuma ligação será feita.")
             .setPositiveButton("Iniciar teste",(d,w)->{OverlayService.start(this,OverlayService.KNOCK_TRAIN);handler.postDelayed(()->home(),250);})
             .setNegativeButton("Cancelar",null).show();
     }

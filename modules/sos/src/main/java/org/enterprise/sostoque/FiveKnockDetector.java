@@ -2,6 +2,7 @@ package org.enterprise.sostoque;
 
 /** Pure detector. Experimental thresholds, not a validated medical/emergency classifier.
  * Counts rising crossings after a quiet interval, never repeated high samples.
+ * Window 0 permits deliberately slow sequences in training only.
  * Timestamps are monotonic sensor-event milliseconds, not callback arrival times.
  */
 final class FiveKnockDetector {
@@ -11,7 +12,7 @@ final class FiveKnockDetector {
     private int count;
     private boolean armed;
     FiveKnockDetector(double threshold,long debounce,long window) {
-        if (!Double.isFinite(threshold)||threshold<=0||debounce<100||window<1000||window>10000)
+        if (!Double.isFinite(threshold)||threshold<=0||debounce<100||(window!=0&&(window<1000||window>10000)))
             throw new IllegalArgumentException("Invalid detector settings");
         this.threshold=threshold;release=threshold*0.45;this.debounce=debounce;this.window=window;
     }
@@ -20,7 +21,7 @@ final class FiveKnockDetector {
         if(!Double.isFinite(magnitude)||magnitude<0||time<0){reset();return 0;}
         if(lastSample>=0&&(time<=lastSample||time-lastSample>500)){reset();}
         lastSample=time;
-        if(first>=0&&time-first>window){count=0;first=last=-1;}
+        if(window>0&&first>=0&&time-first>window){count=0;first=last=-1;}
         if(magnitude<=release){
             if(quietSince<0)quietSince=time;
             if(time-quietSince>=60)armed=true;
