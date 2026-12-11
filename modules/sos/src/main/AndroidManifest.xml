@@ -21,7 +21,7 @@
         <activity android:name="org.enterprise.sostoque.TriggerActivity" android:theme="@style/AppTheme" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <service android:name="org.enterprise.sostoque.OverlayService" android:exported="false" android:foregroundServiceType="specialUse">
-            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled SOS proximity gesture while screen is off, plus visible SOS button, for calling a chosen personal contact" />
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled SOS proximity gesture and experimental physical impact training while screen is off, plus visible SOS button for calling a chosen personal contact" />
         </service>
     </application>
 </manifest>

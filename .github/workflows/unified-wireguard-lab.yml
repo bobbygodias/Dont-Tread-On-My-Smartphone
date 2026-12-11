@@ -40,7 +40,7 @@ jobs:
             cp modules/soberania/native/wireguard/build/$abi/libsoberania-wg.so "$dir/"
           done
       - name: Compile unified native lab
-        run: gradle --no-daemon :app:assembleIntegrationLab :modules:soberania:testDebugUnitTest
+        run: gradle --no-daemon :app:assembleIntegrationLab :app:assemblePublicLab :modules:soberania:testDebugUnitTest
       - name: Verify JNI libraries in final APK
         run: |
           APK="$(find app/build/outputs/apk/integrationLab -name '*.apk' -type f | head -n 1)"
@@ -53,4 +53,30 @@ jobs:
         with:
           name: dont-tread-native-wireguard-lab
           path: app/build/outputs/apk/integrationLab/*.apk
+          if-no-files-found: error
+      - name: Verify unsigned native PREVIEW for owner signing
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/publicLab -name '*.apk' -type f | head -n 1)"
+          test -n "$APK"
+          TOOLS="$(dirname "$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)")"
+          "$TOOLS/aapt" dump badging "$APK" > /tmp/preview-badging.txt
+          grep -F "package: name='org.donttreadonmysmartphone.app.preview'" /tmp/preview-badging.txt
+          "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/preview-manifest.txt
+          if grep -Ei 'moe\.shizuku|rikka\.shizuku|android:debuggable.*0xffffffff' /tmp/preview-manifest.txt; then exit 1; fi
+          if "$TOOLS/apksigner" verify "$APK" >/dev/null 2>&1; then echo "Expected unsigned APK"; exit 1; fi
+          unzip -l "$APK" > /tmp/preview-files.txt
+          for abi in arm64-v8a x86_64; do
+            grep "lib/$abi/libsoberania-wireguard-go.so" /tmp/preview-files.txt
+            grep "lib/$abi/libsoberania-wg.so" /tmp/preview-files.txt
+          done
+          mkdir -p preview-unsigned
+          cp "$APK" preview-unsigned/DTOMS-PREVIEW-unsigned.apk
+          cd preview-unsigned
+          sha256sum DTOMS-PREVIEW-unsigned.apk > SHA256SUMS
+          git rev-parse HEAD > SOURCE-COMMIT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dont-tread-native-preview-unsigned-NOT-INSTALLABLE
+          path: preview-unsigned/
           if-no-files-found: error

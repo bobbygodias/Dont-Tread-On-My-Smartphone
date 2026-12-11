@@ -1,0 +1,17 @@
+# Protocolo de validação física — DTOMS PREVIEW 0.3.2
+**Não é release público final.** Só executar quando houver APK assinado com chave de preview persistente, certificado conferido e build aprovado. Não desinstalar versões anteriores para resolver incompatibilidade. Não executar testes durante uma emergência. Manter meio de socorro independente.
+ 
+## Sequência de testes
+1. Instalação paralela: verificar pacote .preview, versão, certificado e abertura da tela de advertências. Não ativar serviços ainda. Verificar legibilidade, retrato/paisagem e navegação. Exportar diagnóstico em caso de crash.
+2. SOS sem chamadas: abrir módulo, verificar sensores disponibilizados. Se não houver sensor de movimento, registrar indisponibilidade, não reativar hardware desabilitado. Desativar vibração manualmente nas configurações se houver motor, manter alertas sonoros conforme preferência. Confirmar que o app não a modifica automaticamente.
+3. Treino de impactos: iniciar modo sem ligação, apagar e bloquear tela, aguardar repouso do aparelho. Cinco batidas físicas suaves, sem contar tempo; testar pausas longas (dentro dos três minutos do laboratório), costas/lateral e diferentes posições. Nunca derrubar o aparelho ou exigir força. Registrar separadamente detecção e abertura do aviso. Se sensor não entrega dados ou resultado não aparece, registrar falha, não declarar aprovado. Nenhuma chamada real nesse modo. Repetir em telefone e tablet com sensores disponíveis.
+4. Falsos positivos: treinamento sem ligação, manuseio normal, caminhar, apoiar aparelho em mesa, interrupção de amostras, vibração reativada. Não usar impactos violentos. Cinco impactos incidentais podem acumular — classificador ainda experimental. Testar perda de sensor e encerramento do serviço, consumo de bateria e suspensão longa antes de habilitar chamadas reais.
+5. ADB: em etapa separada, preparar notificação, abrir diálogo oficial de pareamento sem fio, fornecer apenas o código de seis dígitos; validar descoberta de porta e UID 2000. Não publicar código, chave, endereço sensível. Verificar exportação TXT. Se falhar, preservar instalação e dados; não desativar verificação de assinatura.
+6. Multitarefa e instalação: primeiro leitura e diagnóstico; alterações reversíveis e confirmação explícita. Não desativar app crítico, SOS, telefone, sistema ou instalador para teste.
+7. Soberania: laboratório M0 e bloqueio voluntário de 30s, sem tráfego real protegido. Não executar bloqueio durante emergência. BoringTun avaliado separadamente, não empacotado; WireGuard nativo diagnóstico passivo. Verificar DNS/IPv4/IPv6 apenas em ambiente controlado.
+ 
+## Critério
+CI verde não comprova funcionamento físico. Registrar aparelho, versão Android, modo, observação, falha e resultado; nunca credenciais, contatos ou dados de sensor brutos. Um teste por vez para acessibilidade. Chamadas por impacto só após validação de detecção, taxa de falso positivo, entrega do aviso e comportamento de longa duração.
+ 
+## Decisão de Bobby
+Cinco impactos, sem prazo de sequência obrigatório. Reset em leitura inválida. Vibração: advertência, verificação do que o Android expõe, confirmação manual e atalho para configurações; não modificar automaticamente vibração, som, DND ou outras políticas. Não prometer que todas as vibrações de terceiros foram verificadas. Prioridade ao SOS; assinatura de distribuição permanece sob controle do responsável.
