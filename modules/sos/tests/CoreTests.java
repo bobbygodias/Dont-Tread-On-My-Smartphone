@@ -36,10 +36,15 @@ public final class CoreTests {
         k.reset();k.update(0,0);k.update(0,60);k.update(20,80);k.update(0,1000);k.update(0,1060);
         ok(k.update(20,1080)==1,"sensor gap clears partial sequence");
         k=new FiveKnockDetector(14,140,1000);
-        for(long t=0;t<=1250;t+=50){
+        // At 50ms cadence the first pulse at 100ms had only 50ms
+        // of sampled quiet, not the detector's required 60ms.
+        // Use a continuous 20ms sensor trace and assert the actual expiry.
+        for(long t=0;t<=1300;t+=20){
             int c=k.update(t%300==100?20:0,t);
+            if(t==100)ok(c==1,"first impact after 60ms sampled quiet");
             if(t==1000)ok(c==4,"four impacts before expiration");
             if(t==1200)ok(c==0,"quiet after window");
+            if(t==1300)ok(c==1,"first new impact after expiration");
         }
         k=new FiveKnockDetector(14,140,0);
         int slowCount=0;
@@ -48,6 +53,17 @@ public final class CoreTests {
             if(c>0){slowCount++;ok(c==slowCount,"slow intentional sequence without deadline");}
         }
         ok(slowCount==5,"five separated impacts over one minute in training");
+        k=new FiveKnockDetector(14,140,0);
+        for(long t=0;t<=120000;t+=20){
+            int c=k.update(t==100||t==100000?20:0,t);
+            if(t==100)ok(c==1,"first unrelated impact");
+            if(t==100000)ok(c==2,"unlimited training intentionally retains isolated impacts");
+            if(c==5)throw new AssertionError("only two physical impacts");
+        }
+        k.reset();k.update(0,0);k.update(0,60);k.update(20,80);
+        ok(k.update(Double.NaN,100)==0,"invalid sensor reading resets partial sequence");
+        k.update(0,120);k.update(0,180);
+        ok(k.update(20,200)==1,"new sequence after invalid sample");
         MotionMagnitude raw=new MotionMagnitude(false);
         ok(Double.isNaN(raw.sample(0,0,9.8,0)),"gravity filter warmup");
         ok(raw.sample(0,0,9.8,20)<0.001,"stationary raw sensor");
