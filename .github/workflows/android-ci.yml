@@ -78,6 +78,7 @@ jobs:
 
       - name: Build unsigned public preview and test signing safeguards
         run: |
+          bash scripts/test-cert-output.sh
           gradle --no-daemon :app:assemblePublicLab
           APK="$(find app/build/outputs/apk/publicLab -name '*.apk' -type f | head -n 1)"
           test -n "$APK"
