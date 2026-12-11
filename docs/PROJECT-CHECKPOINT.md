@@ -234,3 +234,7 @@ Foi iniciado um porte que aproveita comandos do MEGA3 no ShellUserService do Don
 ## 28/11/2026 — reparo verificável das flags MEGA3
 
 Reparo global passa a capturar valores anteriores, aceitar somente null/0/1, verificar o resultado e tentar rollback com readback quando houver falha. Ajuste do WindowManager permanece disponível em ação separada e confirmação explícita, sem afirmar rollback onde não existe. Testes unitários do contrato e CI Android. Nenhuma operação física, validação no MEGA3 ou release; PR #5 preservado draft.
+
+
+## 11/12/2026 — integração unificada autorizada
+Bobby confirmou Soberania, MEGA3, SOS Toque, motor próprio equivalente ao Shizuku e instalação local como escopo do produto. Android 8+ é baseline, versões futuras exigem validação. Branch feature/unified-sovereignty-20261211 preserva main e PRs anteriores. Veja docs/UNIFIED-INTEGRATION.md. Nenhuma validação física ou release estável declarada.

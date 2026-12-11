@@ -1,3 +1,5 @@
+> **Branch experimental — 0.3.0-integration-dev:** integração do SOS Toque e laboratório Soberania no mesmo APK, junto ao porte MEGA3. Não é release estável; proteção real de rede, SOS físico, backend ADB próprio e instalador privilegiado seguem pendentes. Veja [docs/UNIFIED-INTEGRATION.md](docs/UNIFIED-INTEGRATION.md).
+
 # Dont-Tread-On-My-Smartphone
 
 > **O aparelho é seu. O controle também deve ser.**

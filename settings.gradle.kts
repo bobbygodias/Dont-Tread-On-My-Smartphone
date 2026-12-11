@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Dont-Tread-On-My-Smartphone"
 include(":app")
+
+include(":modules:sos", ":modules:soberania")

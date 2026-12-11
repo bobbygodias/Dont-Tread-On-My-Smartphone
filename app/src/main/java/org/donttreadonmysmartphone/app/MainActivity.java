@@ -220,6 +220,11 @@ public class MainActivity extends Activity {
         status.setPadding(0, dp(10), 0, dp(4));
         root.addView(status);
 
+        addHeader(root, "Módulos opcionais");
+        root.addView(button("SOS Toque — configuração e treino", v -> startActivity(new Intent(this, org.enterprise.sostoque.MainActivity.class))));
+        root.addView(button("Soberania — laboratório de rede (SEM proteção real)", v -> confirm("Laboratório de rede", "Este módulo ainda não protege o tráfego real. O teste usa uma VPN local com rotas reservadas e pode substituir uma VPN ativa. Continuar?", () -> startActivity(new Intent(this, org.soberania.app.MainActivity.class)))));
+
+
         root.addView(button("Autorizar / reconectar Shizuku", v -> ensureShizukuPermission()));
         root.addView(button("Abrir Opções do desenvolvedor", v -> openDeveloperSettings()));
         root.addView(button("Diagnóstico do aparelho", v -> runShell(diagnosticCommand())));

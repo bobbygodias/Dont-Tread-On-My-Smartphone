@@ -11,6 +11,8 @@
     </queries>
 
     <application
+        android:name="org.enterprise.sostoque.SosApp"
+        android:usesCleartextTraffic="false"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"

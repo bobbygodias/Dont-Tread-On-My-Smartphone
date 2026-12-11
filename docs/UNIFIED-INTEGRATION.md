@@ -1,0 +1,18 @@
+# Integração unificada — 11/12/2026
+
+Escopo autorizado: aplicativo único, Android 8+, módulos opcionais. O proprietário autoriza operações; zero telemetria, sem conta obrigatória, sem root obrigatório. A política de verificação de desenvolvedores e os relatos de repetição de espera de 24h em dois dispositivos motivam um instalador por ADB autorizado, sem notebook onde houver suporte. Relato não equivale a reprodução independente. Não desativar Play Protect nem outras proteções automaticamente. Sem bypass de pareamento, autenticação ou bloqueio do aparelho.
+
+## Proveniência
+- MEGA3: PR #5, base 709fd02795202a206e53b240c7b7cd2636d9b9c2, integração e testes de contrato.
+- Shell: correção PR #4, f4a50da9121056f84f26f28b070ae668fca5c390.
+- SOS: bobbygodias/SOS-de-Emergencia-Android@83a9537f6af0c1497d4ab6f9cfbdfcae2d6002df; licença MIT preservada em modules/sos/LICENSE; fontes, testes e validação preservados.
+- Soberania: bobbygodias/Soberania@b9a4a7dc6a188552bd3c724f888e3a747b934153; licença e avisos preservados em modules/soberania; correção do resultado UDP de PR #2 em 0e58ca6ec309494e54f4bed8698781dc4b4f99c6. Código Go/JNI permanece no repositório de origem, não empacotado neste build.
+
+## Decisões
+- APK único com namespace original e bibliotecas Android separadas. As atividades internas são não exportadas. Não há separação de UID entre bibliotecas: não afirmar isolamento de segurança por módulos. O serviço SOS não depende de VPN ou Shizuku. Aplicativo contém INTERNET por causa de Soberania, não por SOS.
+- SOS mantém notificação 1701; Soberania passa a 1702. O laboratório não instala rota default nem promete proteção. A autorização VPN do Android permanece explícita; avisar possível substituição de VPN ativa.
+- SOS mantém treino obrigatório, contagem cancelável, contato escolhido e pedido de chamada. Não contar chamada como completada. Não exportar contatos em diagnóstico.
+- Motor ADB próprio/instalador: ainda pendente. API 30+ permite pareamento sem fio quando OEM suporta; API 26–29 pode exigir autorização inicial externa ou suporte OEM. Não prometer acesso shell universal, root sem root ou compatibilidade antecipada.
+
+## Critérios
+CI + inspeção de manifesto + APK + teste real de coexistência, notificação, rede, SOS, permissões, orientação, acessibilidade, janelas e instalação. Não usar SOS ou VPN laboratório como única proteção. Main e repositórios originais preservados até validação. Nenhum teste físico nesta integração.

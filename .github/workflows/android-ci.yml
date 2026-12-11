@@ -5,6 +5,7 @@ on:
     branches: [ "main" ]
     paths:
       - "app/**"
+      - "modules/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle.properties"
@@ -13,6 +14,7 @@ on:
     branches: [ "main" ]
     paths:
       - "app/**"
+      - "modules/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle.properties"
@@ -48,7 +50,13 @@ jobs:
           gradle-version: "9.5.0"
 
       - name: Compile Dont-Tread-On-My-Smartphone
-        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest
+        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :modules:soberania:testDebugUnitTest
+
+      - name: Test SOS pure Java core
+        run: |
+          mkdir -p /tmp/sos-classes
+          javac -d /tmp/sos-classes modules/sos/src/main/java/org/enterprise/sostoque/{Numbers,TapSequence,ProximitySequence}.java modules/sos/tests/CoreTests.java
+          java -cp /tmp/sos-classes org.enterprise.sostoque.CoreTests
 
       - name: Upload debug APK
         if: success()
