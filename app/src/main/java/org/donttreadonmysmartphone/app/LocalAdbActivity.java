@@ -34,7 +34,7 @@ public final class LocalAdbActivity extends Activity {
         text("Somente o próprio aparelho (127.0.0.1). Android 11+ com Depuração sem fio disponível. Não concede root. Não altera Play Protect nem regras de assinatura. Revogue o pareamento nas opções do Android quando não precisar.",16);
         status=text(session.isReady()?"UID 2000 verificado":"Desconectado",18);
         button("Abrir opções do desenvolvedor",()->startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)));
-        text("1. Prepare a notificação de pareamento e abra as opções do desenvolvedor. Na Depuração sem fio, escolha Parear dispositivo com código. Na notificação, responda com a porta de pareamento e o código separados por espaço. Assim não é necessário alternar de aplicativo; se o fabricante bloquear a resposta, use os campos manuais.",16);
+        text("1. Prepare a notificação de pareamento e abra as opções do desenvolvedor. Na Depuração sem fio, escolha Parear dispositivo com código. Na notificação, responda apenas com os seis dígitos. A porta é detectada por mDNS, apenas no próprio aparelho. Caso a descoberta falhe, use os campos manuais.",16);
         button("Preparar notificação de pareamento",()->{
             if(Build.VERSION.SDK_INT<30){status.setText("Requer Android 11+.");return;}
             if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
@@ -49,7 +49,10 @@ public final class LocalAdbActivity extends Activity {
             try {int port=Integer.parseInt(pairPort.getText().toString());run(()->{session.pair(port,secret);return "Pareado. Agora informe a porta principal da Depuração sem fio.";});}
             catch(NumberFormatException e){status.setText("Porta inválida.");}
         });
-        text("2. Informe a porta principal de Depuração sem fio (não a porta de pareamento).",16);
+        button("Conectar automaticamente e verificar UID",()->run(()->{
+            session.connect(LocalAdbDiscovery.findPort(this,false));return "ADB local conectado — UID 2000 verificado.";
+        }));
+        text("Alternativa manual: informe a porta principal de Depuração sem fio.",16);
         connectPort=field("Porta da conexão",false);
         button("Conectar e verificar UID",()->{
             try {int port=Integer.parseInt(connectPort.getText().toString());run(()->{session.connect(port);return "ADB local conectado — UID 2000 verificado.";});}
@@ -70,6 +73,10 @@ public final class LocalAdbActivity extends Activity {
         button("Voltar à administração",this::finish);
         if(Build.VERSION.SDK_INT<30)status.setText("Android 8–10: pareamento local nativo indisponível. Use o instalador Android ou um backend autorizado compatível.");
     }
+    @Override protected void onResume() {
+        super.onResume();
+        if (!busy && status!=null && session!=null && session.isReady()) status.setText("ADB local conectado — UID 2000 verificado.");
+    }
     private TextView text(String value,int size){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextIsSelectable(true);root.addView(t);return t;}
     private EditText field(String hint,boolean secret){EditText t=new EditText(this);t.setSingleLine();t.setHint(hint);t.setInputType(InputType.TYPE_CLASS_NUMBER|(secret?InputType.TYPE_NUMBER_VARIATION_PASSWORD:0));root.addView(t);return t;}
     private void button(String label,Runnable action){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setOnClickListener(v->action.run());root.addView(b);}
@@ -78,7 +85,7 @@ public final class LocalAdbActivity extends Activity {
         if(busy)return;busy=true;status.setText("Operação em andamento...");
         io.execute(()->{
             String result;
-            try{result=op.run();}catch(Exception e){result="Falha: "+e.getClass().getSimpleName()+" — "+(e.getMessage()==null?"sem detalhe":e.getMessage());}
+            try{result=op.run();}catch(Exception | LinkageError e){LocalAdbEvents.add(LocalAdbEvents.Event.INTERNAL_ERROR);result="Falha: "+e.getClass().getSimpleName()+" — "+(e.getMessage()==null?"sem detalhe":e.getMessage());}
             final String value=result;
             runOnUiThread(()->{busy=false;if(!isFinishing()&&!isDestroyed())status.setText(value);});
         });

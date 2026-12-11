@@ -12,7 +12,7 @@ A versão integrada inclui um cliente ADB local embutido (LibADB 3.1.1 com adapt
 
 A versão inclui:
 
-- motor ADB local embutido, pareamento manual ou assistido por notificação;
+- motor ADB local embutido, pareamento com seis dígitos por notificação e descoberta local mDNS (alternativa manual);
 - instalador de APK único via ADB autorizado, com SHA-256, metadados e confirmação;
 - módulos SOS Toque e Soberania M0 (laboratório, sem proteção efetiva de tráfego);
 

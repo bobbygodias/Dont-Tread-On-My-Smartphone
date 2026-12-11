@@ -8,7 +8,7 @@ import java.util.concurrent.*;
 
 /** One-use pairing notification; only a local system port and a six-digit code are accepted. */
 public final class LocalAdbPairService extends Service {
-    private static final String CHANNEL="dtoms_local_pair", INPUT="pair_reply", TOKEN="pair_token";
+    private static final String CHANNEL="dtoms_local_pair_v2", INPUT="pair_reply", TOKEN="pair_token";
     private static final int ID=1703;
     private static String token;
     private static long expiry;
@@ -18,8 +18,8 @@ public final class LocalAdbPairService extends Service {
         NotificationManager nm=notifications(c);
         nm.createNotificationChannel(new NotificationChannel(CHANNEL,"Pareamento ADB local",NotificationManager.IMPORTANCE_DEFAULT));
         Intent open=new Intent(c,LocalAdbActivity.class);
-        return new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setContentTitle("Don't Tread — ADB local").setVisibility(Notification.VISIBILITY_PRIVATE)
+        return new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.ic_adb_wifi)
+            .setContentTitle("Don't Tread — ADB local").setVisibility(Notification.VISIBILITY_SECRET)
             .setContentIntent(PendingIntent.getActivity(c,1703,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
     }
     static synchronized void prepare(Context c){
@@ -29,10 +29,10 @@ public final class LocalAdbPairService extends Service {
         int flags=PendingIntent.FLAG_ONE_SHOT|PendingIntent.FLAG_UPDATE_CURRENT;
         if(Build.VERSION.SDK_INT>=31)flags|=PendingIntent.FLAG_MUTABLE;
         PendingIntent pending=PendingIntent.getForegroundService(c,1704,reply,flags);
-        RemoteInput input=new RemoteInput.Builder(INPUT).setLabel("Porta e código (separados por espaço)").build();
+        RemoteInput input=new RemoteInput.Builder(INPUT).setLabel("Código de seis dígitos").build();
         Notification.Action action=new Notification.Action.Builder(null,"Parear",pending).addRemoteInput(input).build();
         notifications(c).notify(ID,builder(c).setContentText("Abra o pareamento na Depuração sem fio e responda aqui. Expira em cinco minutos.")
-            .setStyle(new Notification.BigTextStyle().bigText("Abra o pareamento na Depuração sem fio e responda com a porta de pareamento e os seis dígitos separados por espaço."))
+            .setStyle(new Notification.BigTextStyle().bigText("Abra o pareamento na Depuração sem fio e responda apenas com os seis dígitos. A porta será descoberta automaticamente."))
             .setTimeoutAfter(300000L).addAction(action).setAutoCancel(false).build());
     }
     private static synchronized boolean consume(Intent intent){
@@ -45,14 +45,26 @@ public final class LocalAdbPairService extends Service {
         Bundle results=RemoteInput.getResultsFromIntent(intent);
         CharSequence input=results==null?null:results.getCharSequence(INPUT);
         String[] fields=input==null?new String[0]:input.toString().trim().split("\\s+");
-        if(fields.length!=2||!fields[0].matches("[0-9]{1,5}")||!fields[1].matches("[0-9]{6}")){
+        boolean automatic=fields.length==1 && fields[0].matches("[0-9]{6}");
+        boolean manual=fields.length==2 && fields[0].matches("[0-9]{1,5}") && fields[1].matches("[0-9]{6}");
+        if(!automatic && !manual){
             LocalAdbEvents.add(LocalAdbEvents.Event.PAIR_REQUEST_INVALID);
             finishPair("Formato inválido. Prepare outra notificação.");return START_NOT_STICKY;
         }
-        final int port=Integer.parseInt(fields[0]); final String code=fields[1];
+        final int manualPort=manual?Integer.parseInt(fields[0]):-1;
+        final String code=fields[fields.length-1];
         io.execute(()->{
-            try{LocalAdbSession.get(this).pair(port,code);finishPair("Pareamento concluído. Abra o motor ADB e conecte à porta principal.");}
-            catch(Exception e){finishPair("Pareamento não confirmado. Confira a porta e prepare nova notificação.");}
+            try{
+                int port=manualPort>0?manualPort:LocalAdbDiscovery.findPort(this,true);
+                LocalAdbSession.get(this).pair(port,code);
+                try{
+                    LocalAdbSession.get(this).connect(LocalAdbDiscovery.findPort(this,false));
+                    finishPair("Pareado e conectado. UID 2000 confirmado.");
+                }catch(Exception e){finishPair("Pareamento concluído. Abra o motor ADB para conectar.");}
+            }catch(Exception | LinkageError e){
+                LocalAdbEvents.add(LocalAdbEvents.Event.INTERNAL_ERROR);
+                finishPair("Pareamento não confirmado. Confira a depuração sem fio ou use a porta manual.");
+            }
         });
         return START_NOT_STICKY;
     }

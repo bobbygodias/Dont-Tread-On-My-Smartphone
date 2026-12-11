@@ -41,3 +41,6 @@ Correção de APIs Java dos testes de janelas (falha de compilação em 48720935
 
 ## Teste físico MEGA3 e correção de independência
 Bobby confirmou que o aplicativo de depuração estava selecionado durante o teste e que desabilitar a espera não recuperou o LAB. Causa do crash inicial desconhecida. LAB não depurável a partir da revisão 0.3.1, ainda assinado com chave de desenvolvimento. Removidos SDK, permissão, provider e caminhos de execução Shizuku do aplicativo unificado; fontes legadas preservadas no histórico. Android 8–10 continua sem bootstrap local comprovado. Nenhuma alegação de correção física antes de novo teste.
+
+## Pareamento por código com descoberta local
+Notificação Wi-Fi própria (removido ícone Bluetooth incorreto). Descoberta mDNS do serviço local, filtrado pelas interfaces do próprio aparelho, prazo de 10s, conexão sempre por loopback. O proprietário informa só seis dígitos; alternativa manual mantida. Tentativa de conexão automática após pareamento autorizado, sem modificar autorização ou política do Android. Notificação secreta na tela bloqueada. Falhas de carregamento Java/nativo são capturadas na UI e serviço; isso não captura falhas nativas fatais. Teste físico pendente.

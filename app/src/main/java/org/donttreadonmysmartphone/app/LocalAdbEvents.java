@@ -8,10 +8,10 @@ import java.text.SimpleDateFormat;
 /** Bounded, process-local diagnostics. Only enumerated events and sanitized failure codes. */
 final class LocalAdbEvents {
     enum Event {
-        PAIR_STARTED, PAIR_OK, PAIR_FAILED, PAIR_REQUEST_INVALID,
+        DISCOVERY_OK, DISCOVERY_FAILED, PAIR_STARTED, PAIR_OK, PAIR_FAILED, PAIR_REQUEST_INVALID,
         CONNECT_STARTED, CONNECT_UID_2000, CONNECT_FAILED, DISCONNECTED,
         APK_PREPARED, APK_PREPARATION_FAILED, APK_CANCELLED,
-        INSTALL_STARTED, INSTALL_OK, INSTALL_REFUSED, INSTALL_UNCONFIRMED
+        INSTALL_STARTED, INSTALL_OK, INSTALL_REFUSED, INSTALL_UNCONFIRMED, INTERNAL_ERROR
     }
     private static final int LIMIT = 128;
     private static final ArrayDeque<String> log = new ArrayDeque<>();
