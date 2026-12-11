@@ -88,7 +88,7 @@ jobs:
           export DTOMS_KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
           export DTOMS_KEY_PASSWORD="$DTOMS_KEYSTORE_PASSWORD"
           keytool -genkeypair -storetype PKCS12 -keystore "$DTOMS_KEYSTORE" -storepass:env DTOMS_KEYSTORE_PASSWORD -keypass:env DTOMS_KEY_PASSWORD -alias "$DTOMS_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Ephemeral CI Test Only" -noprompt
-          export DTOMS_CERT_SHA256="$(keytool -exportcert -keystore "$DTOMS_KEYSTORE" -storepass:env DTOMS_KEYSTORE_PASSWORD -alias "$DTOMS_KEY_ALIAS" | sha256sum | cut -d ' ' -f1)"
+          export DTOMS_CERT_SHA256="$(keytool -exportcert -keystore "$DTOMS_KEYSTORE" -storepass:env DTOMS_KEYSTORE_PASSWORD -alias "$DTOMS_KEY_ALIAS" -file "$TMP/cert.der" >/dev/null; sha256sum "$TMP/cert.der" | cut -d ' ' -f1)"
           bash scripts/sign-apk.sh "$APK" "$TMP/preview.apk" preview
           if bash scripts/sign-apk.sh "$APK" "$TMP/wrong-package.apk" release; then exit 1; fi
           test ! -e "$TMP/wrong-package.apk"

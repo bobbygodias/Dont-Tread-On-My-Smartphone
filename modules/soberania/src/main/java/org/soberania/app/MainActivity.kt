@@ -2,6 +2,8 @@ package org.soberania.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.provider.Settings
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.VpnService
@@ -24,6 +26,11 @@ class MainActivity : Activity() {
     private lateinit var labTest: Button
     private lateinit var wireGuardNativeStatus: TextView
     private lateinit var wireGuardNativeCheck: Button
+    private lateinit var blockTest: Button
+    private val refreshHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val periodicRefresh = object : Runnable {
+        override fun run() { if (::status.isInitialized) refreshUi(); refreshHandler.postDelayed(this, 1000L) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,6 +56,13 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::status.isInitialized) refreshUi()
+        refreshHandler.removeCallbacks(periodicRefresh)
+        refreshHandler.post(periodicRefresh)
+    }
+
+    override fun onPause() {
+        refreshHandler.removeCallbacks(periodicRefresh)
+        super.onPause()
     }
 
     @Deprecated("Used intentionally to keep M0 free of AndroidX dependencies.")
@@ -57,6 +71,8 @@ class MainActivity : Activity() {
 
         if (requestCode == REQUEST_VPN && resultCode == RESULT_OK) {
             startLabTunnel()
+        } else if (requestCode == REQUEST_BLOCK_VPN && resultCode == RESULT_OK) {
+            startLabTunnel(SoberaniaVpnService.ACTION_BLOCK_LAB)
         }
     }
 
@@ -131,6 +147,28 @@ class MainActivity : Activity() {
             }
         }
 
+        blockTest = Button(this).apply {
+            text = "Testar bloqueio de rede — 30 segundos"
+            setOnClickListener {
+                if (SoberaniaVpnService.isRunning) return@setOnClickListener
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Teste de Kill Switch — sem acesso à internet")
+                    .setMessage("Este teste instala rotas IPv4 e IPv6 e descarta os pacotes, sem peer ou servidor. Pode interromper mensagens e chamadas por internet. Não teste durante uma emergência. Encerra após 30 segundos ou pelo botão Parar; a rede normal poderá voltar. Não é proteção permanente.")
+                    .setNegativeButton("Cancelar", null)
+                    .setPositiveButton("Autorizar teste") { _, _ ->
+                        val intent = VpnService.prepare(this@MainActivity)
+                        if (intent != null) startActivityForResult(intent, REQUEST_BLOCK_VPN)
+                        else startLabTunnel(SoberaniaVpnService.ACTION_BLOCK_LAB)
+                    }.show()
+            }
+        }
+        val vpnSettings = Button(this).apply {
+            text = "Configurações de VPN do Android"
+            setOnClickListener {
+                try { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
+                catch (_: Exception) { status.text = "Abra as configurações de VPN manualmente." }
+            }
+        }
         root.addView(title)
         root.addView(space(20))
         root.addView(motto)
@@ -144,6 +182,9 @@ class MainActivity : Activity() {
         root.addView(wireGuardNativeStatus)
         root.addView(space(12))
         root.addView(wireGuardNativeCheck)
+        root.addView(space(24))
+        root.addView(blockTest)
+        root.addView(vpnSettings)
 
         return root
     }
@@ -187,9 +228,9 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun startLabTunnel() {
+    private fun startLabTunnel(action: String = SoberaniaVpnService.ACTION_START) {
         val intent = Intent(this, SoberaniaVpnService::class.java)
-            .setAction(SoberaniaVpnService.ACTION_START)
+            .setAction(action)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(intent)
@@ -201,6 +242,13 @@ class MainActivity : Activity() {
     }
 
     private fun refreshUi() {
+        blockTest.isEnabled = !SoberaniaVpnService.isRunning
+        if (SoberaniaVpnService.blockLabActive) {
+            status.text = "TESTE DE BLOQUEIO ATIVO — sem encaminhamento de rede. Não é proteção permanente."
+            action.text = "Parar teste de bloqueio"
+            labTest.isEnabled = false
+            return
+        }
         if (SoberaniaVpnService.isRunning) {
             val snapshot = TunLabCounters.snapshot()
 
@@ -236,6 +284,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_VPN = 1001
+        private const val REQUEST_BLOCK_VPN = 1003
         private const val REQUEST_NOTIFICATIONS = 1002
         private const val LAB_REFRESH_DELAY_MS = 250L
     }

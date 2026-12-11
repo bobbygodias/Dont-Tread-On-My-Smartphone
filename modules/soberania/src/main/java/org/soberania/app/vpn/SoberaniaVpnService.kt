@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import org.soberania.app.MainActivity
 import org.soberania.app.R
 import org.soberania.app.packet.PacketRouterState
@@ -20,6 +22,8 @@ class SoberaniaVpnService : VpnService() {
      * O serviço é o único dono do descritor TUN original.
      */
     private var tunHandle: TunHandle? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val endBlock = Runnable { stopTunnel() }
 
     /**
      * M0 somente: prova
@@ -41,6 +45,7 @@ class SoberaniaVpnService : VpnService() {
         when (intent?.action) {
             ACTION_STOP -> stopTunnel()
             ACTION_START -> startLabTunnel()
+            ACTION_BLOCK_LAB -> startBlockLab()
         }
 
         return START_NOT_STICKY
@@ -95,6 +100,33 @@ class SoberaniaVpnService : VpnService() {
         }
     }
 
+    private fun startBlockLab() {
+        if (isRunning) return
+        // Explicit diagnostic: no peer, no forwarding, no protected sockets.
+        // Retain the original descriptor; a full queue drops packets.
+        blockLabActive = false
+        startForeground(NOTIFICATION_ID, buildNotification(blocking = true))
+        try {
+            val descriptor = Builder()
+                .setSession("Soberania — teste de bloqueio")
+                .setMtu(1500)
+                .addAddress(BlockLabPolicy.IPV4_ADDRESS, 32)
+                .addAddress(BlockLabPolicy.IPV6_ADDRESS, 128)
+                .addRoute(BlockLabPolicy.IPV4_DEFAULT, 0)
+                .addRoute(BlockLabPolicy.IPV6_DEFAULT, 0)
+                .addDnsServer(BlockLabPolicy.DNS4)
+                .addDnsServer(BlockLabPolicy.DNS6)
+                .establish()
+            if (descriptor == null) { failStart(); return }
+            tunHandle = TunHandle(descriptor)
+            blockLabActive = true
+            isRunning = true
+            handler.postDelayed(endBlock, BlockLabPolicy.DURATION_MS)
+        } catch (_: Exception) {
+            failStart()
+        }
+    }
+
     private fun failStart() {
         closeTun()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -115,6 +147,8 @@ class SoberaniaVpnService : VpnService() {
     }
 
     private fun closeTun() {
+        handler.removeCallbacks(endBlock)
+        blockLabActive = false
         isRunning = false
 
         /*
@@ -128,7 +162,7 @@ class SoberaniaVpnService : VpnService() {
         tunHandle = null
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(blocking: Boolean = false): Notification {
         val launchIntent = Intent(this, MainActivity::class.java)
         val contentIntent = PendingIntent.getActivity(
             this,
@@ -140,8 +174,8 @@ class SoberaniaVpnService : VpnService() {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_shield)
-                .setContentTitle("Soberania — M0")
-                .setContentText("PacketRouter de laboratório ativo; tráfego real ainda não está protegido.")
+                .setContentTitle(if (blocking) "Soberania — teste de bloqueio" else "Soberania — M0")
+                .setContentText(if (blocking) "Teste de 30 s: sem acesso à rede; não é VPN conectada." else "PacketRouter de laboratório ativo; tráfego real ainda não está protegido.")
                 .setContentIntent(contentIntent)
                 .setOngoing(true)
                 .build()
@@ -149,8 +183,8 @@ class SoberaniaVpnService : VpnService() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
                 .setSmallIcon(R.drawable.ic_shield)
-                .setContentTitle("Soberania — M0")
-                .setContentText("PacketRouter de laboratório ativo; tráfego real ainda não está protegido.")
+                .setContentTitle(if (blocking) "Soberania — teste de bloqueio" else "Soberania — M0")
+                .setContentText(if (blocking) "Teste de 30 s: sem acesso à rede; não é VPN conectada." else "PacketRouter de laboratório ativo; tráfego real ainda não está protegido.")
                 .setContentIntent(contentIntent)
                 .setOngoing(true)
                 .build()
@@ -174,6 +208,10 @@ class SoberaniaVpnService : VpnService() {
 
     companion object {
         const val ACTION_START = "org.soberania.app.action.START"
+        const val ACTION_BLOCK_LAB = "org.soberania.app.action.BLOCK_LAB"
+        @Volatile
+        var blockLabActive: Boolean = false
+            private set
         const val ACTION_STOP = "org.soberania.app.action.STOP"
 
         private const val CHANNEL_ID = "soberania_protection"

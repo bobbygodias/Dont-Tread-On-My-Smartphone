@@ -1,0 +1,4 @@
+# BoringTun — avaliação isolada
+Upstream: https://github.com/cloudflare/boringtun
+Revisão fixada: 6dcc889a95ad82400932f785d874421d70308195 (crate 0.7.1, BSD-3-Clause). Cargo.lock upstream usado com --locked. Toolchain Rust stable registrada no artefato (ainda não fixada). Não usa serviço Cloudflare, conta ou aplicativo externo.
+O workflow executa testes upstream e tenta compilar JNI para arm64/x86_64, API 26. As bibliotecas NÃO são empacotadas no APK. Nenhum peer, configuração de chave real ou tráfego externo nos testes de protocolo; download de dependências ocorre no CI. O JNI upstream não é drop-in para WireGuardNativeEngine: integrar Tunn, UDP previamente protegido, allowed IPs, timers, ownership e lifecycle próprios; depois testes de interoperabilidade, DNS, IPv6, perda de rede, reconexão e comparação de CPU/bateria. Não substituir wireguard-go até validar.
