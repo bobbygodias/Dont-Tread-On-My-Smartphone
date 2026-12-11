@@ -739,6 +739,7 @@ public class MainActivity extends Activity {
             report.append(sessionLog);
         }
         report.append("\n=== EVENTOS DO MOTOR ADB LOCAL ===\n").append(LocalAdbEvents.snapshot());
+        report.append("\n=== ÚLTIMA FALHA JAVA ===\n").append(DtomsApplication.lastCrash(this));
         return report.toString();
     }
 
@@ -747,6 +748,7 @@ public class MainActivity extends Activity {
             sessionLog.setLength(0);
         }
         LocalAdbEvents.clear();
+        DtomsApplication.clearCrash(this);
         appendLog("Log limpo pelo usuário.");
         if (output != null) output.setText("Log da sessão limpo.");
     }

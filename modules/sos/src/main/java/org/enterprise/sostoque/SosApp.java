@@ -3,7 +3,7 @@ package org.enterprise.sostoque;
 import android.app.Activity;
 import android.app.Application;
 import android.os.Bundle;
-public final class SosApp extends Application {
+public class SosApp extends Application {
     static int visibleActivities;
     private static boolean isSosActivity(Activity a) { return a instanceof MainActivity || a instanceof ReadyActivity || a instanceof TriggerActivity; }
     @Override public void onCreate() {

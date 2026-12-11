@@ -44,3 +44,9 @@ Bobby confirmou que o aplicativo de depuração estava selecionado durante o tes
 
 ## Pareamento por código com descoberta local
 Notificação Wi-Fi própria (removido ícone Bluetooth incorreto). Descoberta mDNS do serviço local, filtrado pelas interfaces do próprio aparelho, prazo de 10s, conexão sempre por loopback. O proprietário informa só seis dígitos; alternativa manual mantida. Tentativa de conexão automática após pareamento autorizado, sem modificar autorização ou política do Android. Notificação secreta na tela bloqueada. Falhas de carregamento Java/nativo são capturadas na UI e serviço; isso não captura falhas nativas fatais. Teste físico pendente.
+
+## Recuperação de falha
+Application integra ciclo SOS e registrador da última exceção Java não tratada, em arquivo privado atômico sem backup. Registra classes, métodos e linhas (sem mensagem da exceção ou conteúdo de entrada), exportável pelo TXT. Delegação ao handler normal do Android; não tenta suprimir crash/reiniciar em loop. Falhas nativas fatais e ANR não são capturadas por este mecanismo. Não é prova de que o crash físico original foi resolvido.
+
+## SOS — requisito não negociável
+O acionamento deve funcionar bloqueado e com display apagado. Cinco toques em UI acesa não satisfazem. O gesto de despertar do firmware/controlador não implica disponibilização de eventos ao aplicativo. Sensor de proximidade desabilitado por intervenção de Bobby: teste não comprova ausência física. Investigar capacidade OEM de gesto de wake, mecanismo de entrada autorizado e alternativas de acionamento acessível; não declarar solução universal ou reativar sensores automaticamente. Soberania: biblioteca WireGuard embutida não exige aplicativo externo, mas não é obrigatória como escolha arquitetural; não implementar criptografia ad hoc. Roteamento/proteção real seguem pendentes.

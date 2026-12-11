@@ -99,7 +99,7 @@ public final class LocalAdbActivity extends Activity {
                 try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
                     if(out==null)throw new IOException("Arquivo indisponível.");
                     String report="DTOMS — diagnóstico ADB local\nAndroid: "+Build.VERSION.RELEASE+" / API "+Build.VERSION.SDK_INT
-                        +"\nModelo: "+Build.MANUFACTURER+" "+Build.MODEL+"\n"+LocalAdbEvents.snapshot();
+                        +"\nModelo: "+Build.MANUFACTURER+" "+Build.MODEL+"\n"+LocalAdbEvents.snapshot()+"\n=== ÚLTIMA FALHA JAVA ===\n"+DtomsApplication.lastCrash(this);
                     out.write(report.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                     message="Relatório ADB salvo.";
                 }catch(Exception e){message="Falha ao salvar relatório ADB.";}

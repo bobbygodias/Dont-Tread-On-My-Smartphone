@@ -9,7 +9,7 @@
     </queries>
 
     <application
-        android:name="org.enterprise.sostoque.SosApp"
+        android:name=".DtomsApplication"
         android:usesCleartextTraffic="false"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
