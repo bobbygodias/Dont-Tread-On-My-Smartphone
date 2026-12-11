@@ -70,6 +70,20 @@ public final class CoreTests {
         ok(raw.sample(20,0,9.8,40)>14,"raw impulse");
         MotionMagnitude linear=new MotionMagnitude(true);
         ok(Math.abs(linear.sample(3,4,0,0)-5)<0.001,"orientation independent magnitude");
+        KnockTestTicket ticket=new KnockTestTicket();
+        ticket.begin("one");
+        ok(!ticket.consume("one",100,true,true),"no qualification before detection");
+        ok(ticket.detect("one",60000),"no deadline before detection");
+        ok(!ticket.detect("one",60001),"duplicate detection rejected");
+        ok(!ticket.consume("wrong",60001,true,true),"wrong session rejected");
+        ok(!ticket.consume("one",60002,false,true),"display must be awake");
+        ok(!ticket.consume("one",60003,true,false),"keyguard must remain locked");
+        ok(ticket.consume("one",60004,true,true),"fresh locked handoff qualifies");
+        ok(!ticket.consume("one",60005,true,true),"ticket one use");
+        ticket.begin("two");ticket.detect("two",100);
+        ok(!ticket.consume("two",12101,true,true),"expired handoff rejected");
+        ticket.cancel();
+        ok(!ticket.pending("two",101),"cancelled ticket rejected");
         System.out.println("PASS: "+checks+" checks. No telephony or real contacts used.");
     }
 }

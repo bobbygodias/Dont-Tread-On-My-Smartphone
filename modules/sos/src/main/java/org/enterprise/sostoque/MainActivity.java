@@ -84,6 +84,10 @@ public final class MainActivity extends Activity {
             sensitivity.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Mais sensível (10 m/s²)","Padrão (14 m/s²)","Menos sensível (18 m/s²)"}));
             int prior=Prefs.get(this).getInt("knock_threshold",14);sensitivity.setSelection(prior==10?0:prior==18?2:1);l.addView(sensitivity);
             Ui.text(l,"Sem prazo para completar as cinco batidas durante o treino. Pause se precisar. O treino termina após três minutos.",17,Ui.AMBER);
+            if(KnockVibrationCheck.hasMotor(this)){
+                Ui.text(l,"Desative a vibração de chamadas, notificações e retorno tátil antes do teste. Preserve o som de alertas importantes. O Android não permite verificar todas as vibrações de outros apps.",18,Ui.AMBER);
+                Ui.button(l,"Configurações de som e vibração",Ui.CARD,()->openSettings(new Intent(Settings.ACTION_SOUND_SETTINGS)));
+            } else Ui.text(l,"Android não informou motor de vibração.",17,Color.WHITE);
             Ui.button(l,"Testar cinco batidas — sem ligação",Ui.CARD,()->{
                 if(OverlayService.running()){message("SOS em execução","Desative o modo atual antes de iniciar o teste.");return;}
                 Prefs.get(this).edit().putInt("knock_threshold",new int[]{10,14,18}[sensitivity.getSelectedItemPosition()])
@@ -129,9 +133,12 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Permitir",(d,w)->openSettings(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName()))))
                 .setNegativeButton("Voltar",null).show();return;
         }
+        if(KnockVibrationCheck.knownEnabled(this)){
+            message("Vibração ainda ativa","Desative o modo vibratório e o retorno tátil nas configurações. Depois retorne ao teste.");return;
+        }
         new AlertDialog.Builder(this).setTitle("Treino de cinco batidas físicas")
-            .setMessage("Bloqueie e apague a tela. Espere dois segundos e dê cinco batidas suaves no aparelho, no seu ritmo. Não precisa contar segundos. Durante o treino, evite outras fontes de vibração do aparelho. O SOS não vibra durante este teste. Se funcionar, a tela mostrará a confirmação. Nenhuma ligação será feita.")
-            .setPositiveButton("Iniciar teste",(d,w)->{OverlayService.start(this,OverlayService.KNOCK_TRAIN);handler.postDelayed(()->home(),250);})
+            .setMessage("Bloqueie e apague a tela. Espere dois segundos e dê cinco batidas suaves no aparelho, no seu ritmo. Não precisa contar segundos. Ao iniciar, você confirma que desligou a vibração do aparelho quando disponível. O SOS não vibra durante este teste. Se funcionar, a tela mostrará a confirmação. Nenhuma ligação será feita.")
+            .setPositiveButton("Confirmar e iniciar teste",(d,w)->{Prefs.get(this).edit().putBoolean("knock_vibration_confirmed",true).apply();OverlayService.start(this,OverlayService.KNOCK_TRAIN);handler.postDelayed(()->home(),250);})
             .setNegativeButton("Cancelar",null).show();
     }
     private void beginSensor(boolean training){

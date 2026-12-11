@@ -110,6 +110,9 @@ public final class OverlayService extends Service implements SensorEventListener
         if(ARMED.equals(mode) && (!Prefs.get(this).getBoolean("screen_off_verified",false) || !batteryReady(this)))
             return fail("Faça o teste com tela apagada e libere a bateria antes de ativar.");
         if(KNOCK_TRAIN.equals(mode)){
+            if(KnockVibrationCheck.knownEnabled(this))return fail("Desative o modo vibratório e o retorno tátil antes do teste.");
+            if(KnockVibrationCheck.hasMotor(this)&&!Prefs.get(this).getBoolean("knock_vibration_confirmed",false))
+                return fail("Confirme a desativação manual da vibração.");
             knockId=java.util.UUID.randomUUID().toString();
             knockTicket.begin(knockId);
             Prefs.get(this).edit().putBoolean("knock_screen_off_verified",false).putString("knock_result","Aguardando cinco batidas.").apply();
@@ -210,6 +213,7 @@ public final class OverlayService extends Service implements SensorEventListener
     }
     private final Runnable motionWatchdog=new Runnable(){public void run(){
         if(!KNOCK_TRAIN.equals(mode))return;
+        if(KnockVibrationCheck.knownEnabled(OverlayService.this)){knockTicket.cancel();fail("Vibração conhecida reativada; teste interrompido.");return;}
         long now=SystemClock.elapsedRealtime();
         boolean locked=!power.isInteractive()&&keyguard!=null&&keyguard.isKeyguardLocked();
         if(locked){
