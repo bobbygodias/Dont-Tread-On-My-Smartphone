@@ -1,0 +1,56 @@
+name: Unified WireGuard Native LAB
+on:
+  pull_request:
+    branches: [main]
+    paths: ["app/**", "modules/**", "settings.gradle.kts", "build.gradle.kts", ".github/workflows/unified-wireguard-lab.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dtoms-wg-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.24.3"
+          cache: false
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-36" "ndk;28.2.13676358"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.5.0"
+      - name: Compile pinned native WireGuard lab
+        working-directory: modules/soberania/native/wireguard
+        run: make build-all
+      - name: Stage native libraries in unified app
+        run: |
+          for abi in arm64-v8a x86_64; do
+            dir="modules/soberania/src/main/jniLibs/$abi"
+            mkdir -p "$dir"
+            cp modules/soberania/native/wireguard/build/$abi/libsoberania-wireguard-go.so "$dir/"
+            cp modules/soberania/native/wireguard/build/$abi/libsoberania-wg.so "$dir/"
+          done
+      - name: Compile unified native lab
+        run: gradle --no-daemon :app:assembleIntegrationLab :modules:soberania:testDebugUnitTest
+      - name: Verify JNI libraries in final APK
+        run: |
+          APK="$(find app/build/outputs/apk/integrationLab -name '*.apk' -type f | head -n 1)"
+          test -n "$APK"
+          for abi in arm64-v8a x86_64; do
+            unzip -l "$APK" | grep "lib/$abi/libsoberania-wireguard-go.so"
+            unzip -l "$APK" | grep "lib/$abi/libsoberania-wg.so"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dont-tread-native-wireguard-lab
+          path: app/build/outputs/apk/integrationLab/*.apk
+          if-no-files-found: error

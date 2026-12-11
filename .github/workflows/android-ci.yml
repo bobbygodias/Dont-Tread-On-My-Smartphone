@@ -24,6 +24,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: dtoms-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -50,7 +54,7 @@ jobs:
           gradle-version: "9.5.0"
 
       - name: Compile Dont-Tread-On-My-Smartphone
-        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :modules:soberania:testDebugUnitTest
+        run: gradle --no-daemon :app:assembleDebug :app:assembleIntegrationLab :app:testDebugUnitTest :modules:soberania:testDebugUnitTest
 
       - name: Test SOS pure Java core
         run: |
@@ -64,4 +68,11 @@ jobs:
         with:
           name: dont-tread-on-my-smartphone-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload coexistence test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dont-tread-integration-lab
+          path: app/build/outputs/apk/integrationLab/*.apk
           if-no-files-found: error

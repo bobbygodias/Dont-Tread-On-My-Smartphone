@@ -5,3 +5,6 @@ local.properties
 .idea/
 *.iml
 .DS_Store
+
+/modules/soberania/native/wireguard/build/
+/modules/soberania/src/main/jniLibs/

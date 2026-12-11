@@ -25,3 +25,7 @@ Código de integração LibADB Android 3.1.1 (Apache-2.0 ou GPL-3.0-or-later; re
 Pareamento assistido pela notificação: RemoteInput envia uma vez porta/código local para serviço privado de primeiro plano, sem registro do código, com token efêmero e expiração de cinco minutos. Alternativa ao split-screen indisponível; validar em OEMs. O ADB local é a opção padrão em Android 11+, Shizuku permanece selecionável, sem fallback silencioso. Diagnóstico de Device Owner omite listagem de contas. Advertência de desativação/remoção do próprio aplicativo inclui SOS e Soberania.
 
 LibADB now vendored as :modules:localadb (upstream 3.1.1). Transport lifecycle patches documented in modules/localadb/DTOMS-PATCHES.md. No crypto-protocol changes. Build and device verification required.
+
+
+## Native WireGuard LAB and coexistence APK
+Imported pinned Go/JNI build from Soberania, including source, go.sum and licensing notes. Dedicated CI stages arm64-v8a and x86_64 libraries in the unified integrationLab APK; the existing M0 UI checks native availability only. No real peer, default route, DNS enforcement, Tor, or traffic protection yet. Standard debug artifact and native lab are distinct. The integrationLab variant has applicationId suffix .lab so the owner's installed original can remain intact; do not run two SOS services or two VPNs simultaneously. Debug signing is ephemeral unless a private release key is configured. No uninstallation or data migration required for a separate test install.
