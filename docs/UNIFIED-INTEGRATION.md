@@ -23,3 +23,5 @@ Código de integração LibADB Android 3.1.1 (Apache-2.0 ou GPL-3.0-or-later; re
 
 
 Pareamento assistido pela notificação: RemoteInput envia uma vez porta/código local para serviço privado de primeiro plano, sem registro do código, com token efêmero e expiração de cinco minutos. Alternativa ao split-screen indisponível; validar em OEMs. O ADB local é a opção padrão em Android 11+, Shizuku permanece selecionável, sem fallback silencioso. Diagnóstico de Device Owner omite listagem de contas. Advertência de desativação/remoção do próprio aplicativo inclui SOS e Soberania.
+
+LibADB now vendored as :modules:localadb (upstream 3.1.1). Transport lifecycle patches documented in modules/localadb/DTOMS-PATCHES.md. No crypto-protocol changes. Build and device verification required.
