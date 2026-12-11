@@ -11,7 +11,7 @@ final class MultiWindowLaunchCommand {
     static String build(String first, String second) {
         String a = component(first), b = component(second);
         if (a.equals(b)) throw new IllegalArgumentException("Selecione dois aplicativos distintos");
-        return """
+        return String.format(java.util.Locale.ROOT, """
                 sdk=$(getprop ro.build.version.sdk)
                 case "$sdk" in ''|*[!0-9]*) echo 'SDK_DESCONHECIDO'; exit 2;; esac
                 support=$(am supports-split-screen-multi-window 2>&1)
@@ -34,6 +34,6 @@ final class MultiWindowLaunchCommand {
                   exit 2
                 fi
                 echo 'PEDIDOS_ENVIADOS: confirme visualmente; nao comprova split'
-                """.formatted(a,b,a,b);
+                """,a,b,a,b);
     }
 }
