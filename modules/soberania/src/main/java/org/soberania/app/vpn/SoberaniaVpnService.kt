@@ -1,0 +1,224 @@
+package org.soberania.app.vpn
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.VpnService
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import org.soberania.app.MainActivity
+import org.soberania.app.R
+import org.soberania.app.packet.PacketRouterState
+import org.soberania.app.packet.TunHandle
+import org.soberania.app.packet.lab.LabPacketRouter
+import org.soberania.app.transport.lab.LabPacketBackend
+
+class SoberaniaVpnService : VpnService() {
+
+    /**
+     * O serviço é o único dono do descritor TUN original.
+     */
+    private var tunHandle: TunHandle? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val endBlock = Runnable { stopTunnel() }
+
+    /**
+     * M0 somente: prova
+     * TUN original -> duplicata -> PacketRouter -> PacketTunnelBackend.
+     */
+    private val labRouter = LabPacketRouter()
+    private val labBackend = LabPacketBackend()
+
+    private val transportRuntime by lazy {
+        VpnTransportRuntime(this)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> stopTunnel()
+            ACTION_START -> startLabTunnel()
+            ACTION_BLOCK_LAB -> startBlockLab()
+        }
+
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        closeTun()
+        super.onDestroy()
+    }
+
+    override fun onRevoke() {
+        stopTunnel()
+        super.onRevoke()
+    }
+
+    private fun startLabTunnel() {
+        if (isRunning) return
+
+        startForeground(NOTIFICATION_ID, buildNotification())
+
+        /*
+         * M0 não instala rota default.
+         * Só as redes reservadas de documentação entram na TUN.
+         */
+        val descriptor = Builder()
+            .setSession(getString(R.string.soberania_name))
+            .setMtu(1500)
+            .addAddress("10.77.0.1", 32)
+            .addAddress("fd00:736f:6265::1", 128)
+            .addRoute("192.0.2.0", 24)
+            .addRoute("2001:db8::", 32)
+            .establish()
+
+        tunHandle = descriptor?.let(::TunHandle)
+
+        val tun = tunHandle
+        if (tun == null) {
+            failStart()
+            return
+        }
+
+        val routerState = labRouter.attach(
+            tun = tun,
+            backend = labBackend,
+            runtime = transportRuntime
+        )
+
+        isRunning = routerState is PacketRouterState.Attached
+
+        if (!isRunning) {
+            failStart()
+        }
+    }
+
+    private fun startBlockLab() {
+        if (isRunning) return
+        // Explicit diagnostic: no peer, no forwarding, no protected sockets.
+        // Retain the original descriptor; a full queue drops packets.
+        blockLabActive = false
+        startForeground(NOTIFICATION_ID, buildNotification(blocking = true))
+        try {
+            val descriptor = Builder()
+                .setSession("Soberania — teste de bloqueio")
+                .setMtu(1500)
+                .addAddress(BlockLabPolicy.IPV4_ADDRESS, 32)
+                .addAddress(BlockLabPolicy.IPV6_ADDRESS, 128)
+                .addRoute(BlockLabPolicy.IPV4_DEFAULT, 0)
+                .addRoute(BlockLabPolicy.IPV6_DEFAULT, 0)
+                .addDnsServer(BlockLabPolicy.DNS4)
+                .addDnsServer(BlockLabPolicy.DNS6)
+                .establish()
+            if (descriptor == null) { failStart(); return }
+            tunHandle = TunHandle(descriptor)
+            blockLabActive = true
+            isRunning = true
+            handler.postDelayed(endBlock, BlockLabPolicy.DURATION_MS)
+        } catch (_: Exception) {
+            failStart()
+        }
+    }
+
+    private fun failStart() {
+        closeTun()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun stopTunnel() {
+        closeTun()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+
+        stopSelf()
+    }
+
+    private fun closeTun() {
+        handler.removeCallbacks(endBlock)
+        blockLabActive = false
+        isRunning = false
+
+        /*
+         * Ordem de teardown:
+         * 1. router pede stop ao backend, que fecha a duplicata;
+         * 2. só depois o serviço fecha a TUN original.
+         */
+        runCatching { labRouter.close() }
+
+        runCatching { tunHandle?.close() }
+        tunHandle = null
+    }
+
+    private fun buildNotification(blocking: Boolean = false): Notification {
+        val launchIntent = Intent(this, MainActivity::class.java)
+        val contentIntent = PendingIntent.getActivity(
+            this,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_shield)
+                .setContentTitle(if (blocking) "Soberania — teste de bloqueio" else "Soberania — M0")
+                .setContentText(if (blocking) "Teste de 30 s: sem acesso à rede; não é VPN conectada." else "PacketRouter de laboratório ativo; tráfego real ainda não está protegido.")
+                .setContentIntent(contentIntent)
+                .setOngoing(true)
+                .build()
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+                .setSmallIcon(R.drawable.ic_shield)
+                .setContentTitle(if (blocking) "Soberania — teste de bloqueio" else "Soberania — M0")
+                .setContentText(if (blocking) "Teste de 30 s: sem acesso à rede; não é VPN conectada." else "PacketRouter de laboratório ativo; tráfego real ainda não está protegido.")
+                .setContentIntent(contentIntent)
+                .setOngoing(true)
+                .build()
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Estado da proteção",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Mostra quando o núcleo de rede do Soberania está ativo."
+        }
+
+        getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(channel)
+    }
+
+    companion object {
+        const val ACTION_START = "org.soberania.app.action.START"
+        const val ACTION_BLOCK_LAB = "org.soberania.app.action.BLOCK_LAB"
+        @Volatile
+        var blockLabActive: Boolean = false
+            private set
+        const val ACTION_STOP = "org.soberania.app.action.STOP"
+
+        private const val CHANNEL_ID = "soberania_protection"
+        private const val NOTIFICATION_ID = 1702
+
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+    }
+}

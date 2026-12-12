@@ -4,13 +4,37 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <application
+<application
+        android:name=".DtomsApplication"
+        android:usesCleartextTraffic="false"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="Dont-Tread-On-My-Smartphone"
+        android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+
+
+
+        <service
+            android:name=".SplitAccessibilityService"
+            android:description="@string/split_rescue_accessibility_description"
+            android:exported="true"
+            android:label="Alternador de divisão de tela"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/split_accessibility_service" />
+        </service>
+
+        <service android:name=".LocalAdbPairService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-requested local ADB pairing from notification, allowing the system pairing dialog to stay open" />
+        </service>
+        <activity android:name=".LocalAdbActivity" android:exported="false" android:resizeableActivity="true" android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".MainActivity"
@@ -36,13 +60,7 @@
             </intent-filter>
         </receiver>
 
-        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="${applicationId}.shizuku"
-            android:enabled="true"
-            android:exported="true"
-            android:multiprocess="false"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
 
     </application>
 </manifest>

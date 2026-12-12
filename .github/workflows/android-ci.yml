@@ -5,6 +5,7 @@ on:
     branches: [ "main" ]
     paths:
       - "app/**"
+      - "modules/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle.properties"
@@ -13,6 +14,7 @@ on:
     branches: [ "main" ]
     paths:
       - "app/**"
+      - "modules/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle.properties"
@@ -21,6 +23,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: dtoms-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -37,7 +43,7 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install Android API 36
         run: sdkmanager "platforms;android-36"
@@ -48,7 +54,50 @@ jobs:
           gradle-version: "9.5.0"
 
       - name: Compile Dont-Tread-On-My-Smartphone
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:assembleDebug :app:assembleIntegrationLab :app:testDebugUnitTest :modules:soberania:testDebugUnitTest
+
+      - name: Verify independent non-debuggable LAB manifest
+        run: |
+          APK="$(find app/build/outputs/apk/integrationLab -name '*.apk' -type f | head -n 1)"
+          test -n "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > /tmp/dtoms-manifest.txt
+          if grep -Ei 'moe\.shizuku|rikka\.shizuku' /tmp/dtoms-manifest.txt; then
+            echo "Unexpected external Shizuku reference in LAB manifest"; exit 1
+          fi
+          if grep 'android:debuggable.*0xffffffff' /tmp/dtoms-manifest.txt; then
+            echo "LAB must not be debuggable"; exit 1
+          fi
+          "$AAPT" dump badging "$APK" | grep "package: name='org.donttreadonmysmartphone.app.lab'"
+      - name: Test SOS pure Java core
+        run: |
+          mkdir -p /tmp/sos-classes
+          javac -d /tmp/sos-classes modules/sos/src/main/java/org/enterprise/sostoque/{Numbers,TapSequence,ProximitySequence,FiveKnockDetector,MotionMagnitude,KnockTestTicket}.java modules/sos/tests/CoreTests.java
+          java -cp /tmp/sos-classes org.enterprise.sostoque.CoreTests
+
+      - name: Build unsigned public preview and test signing safeguards
+        run: |
+          bash scripts/test-cert-output.sh
+          gradle --no-daemon :app:assemblePublicLab
+          APK="$(find app/build/outputs/apk/publicLab -name '*.apk' -type f | head -n 1)"
+          test -n "$APK"
+          TMP="$(mktemp -d)"
+          trap 'rm -rf "$TMP"' EXIT
+          export DTOMS_KEYSTORE="$TMP/test.p12"
+          export DTOMS_KEY_ALIAS=ci-only
+          export DTOMS_KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
+          export DTOMS_KEY_PASSWORD="$DTOMS_KEYSTORE_PASSWORD"
+          keytool -genkeypair -storetype PKCS12 -keystore "$DTOMS_KEYSTORE" -storepass:env DTOMS_KEYSTORE_PASSWORD -keypass:env DTOMS_KEY_PASSWORD -alias "$DTOMS_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Ephemeral CI Test Only" -noprompt
+          export DTOMS_CERT_SHA256="$(keytool -exportcert -keystore "$DTOMS_KEYSTORE" -storepass:env DTOMS_KEYSTORE_PASSWORD -alias "$DTOMS_KEY_ALIAS" -file "$TMP/cert.der" >/dev/null; sha256sum "$TMP/cert.der" | cut -d ' ' -f1)"
+          bash scripts/sign-apk.sh "$APK" "$TMP/preview.apk" preview
+          if bash scripts/sign-apk.sh "$APK" "$TMP/wrong-package.apk" release; then exit 1; fi
+          test ! -e "$TMP/wrong-package.apk"
+          if DTOMS_CERT_SHA256="$(printf '%064d' 0)" bash scripts/sign-apk.sh "$APK" "$TMP/wrong-cert.apk" preview; then exit 1; fi
+          test ! -e "$TMP/wrong-cert.apk"
+          if bash scripts/sign-apk.sh "$TMP/preview.apk" "$TMP/resigned.apk" preview; then exit 1; fi
+          test ! -e "$TMP/resigned.apk"
+          echo "Signing safeguards verified with ephemeral CI key; not a distribution APK."
 
       - name: Upload debug APK
         if: success()
@@ -56,4 +105,11 @@ jobs:
         with:
           name: dont-tread-on-my-smartphone-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload coexistence test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dont-tread-integration-lab
+          path: app/build/outputs/apk/integrationLab/*.apk
           if-no-files-found: error

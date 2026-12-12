@@ -1,0 +1,58 @@
+name: BoringTun isolated evaluation
+on:
+  pull_request:
+    branches: [main]
+    paths: ["modules/soberania/native/boringtun/**", ".github/workflows/boringtun-evaluation.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Obtain pinned upstream source
+        run: |
+          git init "$RUNNER_TEMP/boringtun"
+          git -C "$RUNNER_TEMP/boringtun" remote add origin https://github.com/cloudflare/boringtun.git
+          git -C "$RUNNER_TEMP/boringtun" fetch --depth=1 origin 6dcc889a95ad82400932f785d874421d70308195
+          git -C "$RUNNER_TEMP/boringtun" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/boringtun" rev-parse HEAD)" = "6dcc889a95ad82400932f785d874421d70308195"
+      - name: Rust upstream tests
+        run: |
+          rustup toolchain install stable --profile minimal
+          cd "$RUNNER_TEMP/boringtun"
+          cargo +stable test --locked -p boringtun --lib
+          mkdir -p boringtun/tests
+          cp "$GITHUB_WORKSPACE/modules/soberania/native/boringtun/dtoms_protocol.rs" boringtun/tests/dtoms_protocol.rs
+          cargo +stable test --locked -p boringtun --test dtoms_protocol
+      - uses: android-actions/setup-android@v4
+      - name: Compile Android library, not an APK
+        run: |
+          sdkmanager "ndk;28.2.13676358"
+          rustup target add --toolchain stable aarch64-linux-android x86_64-linux-android
+          TOOLCHAIN="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android26-clang"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$TOOLCHAIN/x86_64-linux-android26-clang"
+          export CC_aarch64_linux_android="$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER"
+          export CC_x86_64_linux_android="$CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER"
+          export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
+          export AR_x86_64_linux_android="$TOOLCHAIN/llvm-ar"
+          cd "$RUNNER_TEMP/boringtun"
+          for target in aarch64-linux-android x86_64-linux-android; do
+            cargo +stable build --locked --release -p boringtun --target "$target" --features jni-bindings
+            test -f "target/$target/release/libboringtun.so"
+          done
+          mkdir -p "$GITHUB_WORKSPACE/boringtun-evaluation"
+          cp LICENSE.md "$GITHUB_WORKSPACE/boringtun-evaluation/"
+          for target in aarch64-linux-android x86_64-linux-android; do
+            mkdir -p "$GITHUB_WORKSPACE/boringtun-evaluation/$target"
+            cp "target/$target/release/libboringtun.so" "$GITHUB_WORKSPACE/boringtun-evaluation/$target/"
+          done
+          rustc +stable --version > "$GITHUB_WORKSPACE/boringtun-evaluation/toolchain.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boringtun-evaluation-not-apk
+          path: boringtun-evaluation
+          if-no-files-found: error

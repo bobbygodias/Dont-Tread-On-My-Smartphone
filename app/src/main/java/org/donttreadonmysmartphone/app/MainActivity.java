@@ -1,6 +1,5 @@
 package org.donttreadonmysmartphone.app;
 
-import static android.content.pm.PackageManager.PERMISSION_GRANTED;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -8,7 +7,6 @@ import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.ServiceConnection;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -16,8 +14,6 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.IBinder;
-import android.os.RemoteException;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -40,11 +36,9 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import rikka.shizuku.Shizuku;
 
 public class MainActivity extends Activity {
 
-    private static final int SHIZUKU_REQUEST = 4701;
     private static final int REQUEST_PICK_APK = 5001;
     private static final int REQUEST_CREATE_LOG = 5002;
     private static final int REQUEST_DEVICE_ADMIN = 5003;
@@ -62,58 +56,11 @@ public class MainActivity extends Activity {
     private Spinner appB;
     private EditText manualCommand;
 
-    private IControlService controlService;
     private Uri selectedApkUri;
+    private SecretGameDialog secretGame;
 
     private DevicePolicyManager devicePolicyManager;
     private ComponentName adminComponent;
-
-    private final Shizuku.OnBinderReceivedListener binderReceived = () -> {
-        renderStatus("Shizuku detectado. Verificando autorização...");
-        ensureShizukuPermission();
-    };
-
-    private final Shizuku.OnBinderDeadListener binderDead = () -> {
-        controlService = null;
-        renderStatus("Shizuku desconectado.");
-    };
-
-    private final Shizuku.OnRequestPermissionResultListener permissionResult = (requestCode, grantResult) -> {
-        if (requestCode != SHIZUKU_REQUEST) return;
-        if (grantResult == PERMISSION_GRANTED) {
-            bindShellService();
-        } else {
-            renderStatus("Permissão do Shizuku negada.");
-        }
-    };
-
-    private final ServiceConnection serviceConnection = new ServiceConnection() {
-        @Override
-        public void onServiceConnected(ComponentName name, IBinder binder) {
-            controlService = IControlService.Stub.asInterface(binder);
-            try {
-                int remoteUid = controlService.uid();
-                renderStatus("Pronto. Serviço remoto UID " + remoteUid +
-                        (remoteUid == 2000 ? " (shell/ADB)." : remoteUid == 0 ? " (root)." : "."));
-            } catch (RemoteException e) {
-                renderStatus("Serviço conectado, mas UID indisponível: " + e.getMessage());
-            }
-        }
-
-        @Override
-        public void onServiceDisconnected(ComponentName name) {
-            controlService = null;
-            renderStatus("Serviço shell desconectado.");
-        }
-    };
-
-    private final Shizuku.UserServiceArgs userServiceArgs =
-            new Shizuku.UserServiceArgs(
-                    new ComponentName(BuildConfig.APPLICATION_ID, ShellUserService.class.getName()))
-                    .daemon(false)
-                    .processNameSuffix("shell")
-                    .debuggable(BuildConfig.DEBUG)
-                    .version(BuildConfig.VERSION_CODE);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -125,24 +72,26 @@ public class MainActivity extends Activity {
         appendLog("=== sessão iniciada ===");
         appendLog("app=" + BuildConfig.APPLICATION_ID + " version=" + BuildConfig.VERSION_NAME);
 
-        setContentView(buildUi());
+        View screen = buildUi();
+        SafeScreenInsets.attach(this, screen);
+        setContentView(screen);
+        screen.requestApplyInsets();
         loadInstalledApps();
         showFirstRunWarningIfNeeded();
 
-        Shizuku.addBinderReceivedListenerSticky(binderReceived);
-        Shizuku.addBinderDeadListener(binderDead);
-        Shizuku.addRequestPermissionResultListener(permissionResult);
+        renderStatus(LocalAdbSession.get(this).isReady() ? "ADB local conectado." : "Abra o motor ADB local para autorizar a conexão.");
+    }
 
-        if (!Shizuku.pingBinder()) {
-            renderStatus("Shizuku ainda não está disponível. Inicie-o e volte para cá.");
-        }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        renderStatus(LocalAdbSession.get(this).isReady()
+                ? "ADB local: sessão UID 2000 conectada." : "ADB local: desconectado. Abra o motor próprio.");
     }
 
     @Override
     protected void onDestroy() {
-        Shizuku.removeBinderReceivedListener(binderReceived);
-        Shizuku.removeBinderDeadListener(binderDead);
-        Shizuku.removeRequestPermissionResultListener(permissionResult);
+        if (secretGame != null) secretGame.close();
         executor.shutdownNow();
         super.onDestroy();
     }
@@ -161,7 +110,7 @@ public class MainActivity extends Activity {
                             Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 } catch (Throwable ignored) {
                 }
-                appendLog("APK selecionado: " + selectedApkUri);
+                appendLog("APK selecionado pelo proprietário.");
                 installSelectedApk();
             }
             return;
@@ -198,7 +147,7 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("Sem root obrigatório. Shizuku. Zero telemetria. O aparelho é seu.");
+        subtitle.setText("Motor ADB local independente. Sem root obrigatório. Zero telemetria.");
         subtitle.setPadding(0, dp(4), 0, dp(10));
         root.addView(subtitle);
 
@@ -220,7 +169,12 @@ public class MainActivity extends Activity {
         status.setPadding(0, dp(10), 0, dp(4));
         root.addView(status);
 
-        root.addView(button("Autorizar / reconectar Shizuku", v -> ensureShizukuPermission()));
+        addHeader(root, "Módulos opcionais");
+        root.addView(button("SOS Toque — configuração e treino", v -> startActivity(new Intent(this, org.enterprise.sostoque.MainActivity.class))));
+        root.addView(button("Soberania — laboratório de rede (SEM proteção real)", v -> confirm("Laboratório de rede", "Este módulo ainda não protege o tráfego real. O teste usa uma VPN local com rotas reservadas e pode substituir uma VPN ativa. Continuar?", () -> startActivity(new Intent(this, org.soberania.app.MainActivity.class)))));
+
+
+        root.addView(button("Motor próprio ADB local — parear / instalar", v -> startActivity(new Intent(this, LocalAdbActivity.class))));
         root.addView(button("Abrir Opções do desenvolvedor", v -> openDeveloperSettings()));
         root.addView(button("Diagnóstico do aparelho", v -> runShell(diagnosticCommand())));
         root.addView(button("Recarregar lista de aplicativos", v -> loadInstalledApps()));
@@ -250,7 +204,29 @@ public class MainActivity extends Activity {
                         "am compat disable FORCE_RESIZE_APP " + sq(a.packageName) +
                         "; am compat disable FORCE_NON_RESIZE_APP " + sq(a.packageName)))));
 
-        root.addView(button("DIVIDIR A | B", v -> splitSelectedApps()));
+        root.addView(button("DIVIDIR A | B (experimental)", v -> splitSelectedApps()));
+        root.addView(button("Abrir aplicativos recentes", v -> openRecents()));
+
+        // Integração do resgate MEGA 3: leitura antes de alterações, sem ações automáticas.
+        addHeader(root, "Gerenciamento avançado de janelas e multitarefa");
+        root.addView(button("Diagnosticar multi-janela (somente leitura)", v ->
+                runShell(multiWindowDiagnosticCommand())));
+        root.addView(button("Aplicar correções de multi-janela", v ->
+                confirm(
+                        "Alterar configurações de multi-janela?",
+                        "Serão verificadas duas flags globais. Se a alteração for recusada, " +
+                        "o aplicativo tentará restaurar e conferir os valores anteriores. " +
+                        "Isso NÃO comprova recuperação da tela dividida.",
+                        () -> runShell(multiWindowRepairCommand()))));
+        root.addView(dangerButton("Configuração avançada do WindowManager", v -> confirm(
+                "Modificar WindowManager?",
+                "O Android pode não oferecer este comando. O ajuste é separado das flags e não possui restauração automática. O log mostra a configuração anterior e a posterior.",
+                () -> runShell(SplitRepairCommand.windowManagerOverride()))));
+        root.addView(button("Abrir Acessibilidade para alternador de tela", v ->
+                openSplitAccessibilitySettings()));
+        root.addView(button("Alternar divisão via Acessibilidade", v ->
+                toggleSplitScreenFromAccessibility()));
+
 
         root.addView(button("A: ABRIR EM TELA CHEIA", v ->
                 withLaunchableA(a -> runShell(
@@ -311,7 +287,7 @@ public class MainActivity extends Activity {
         root.addView(dangerButton("A: DESATIVAR PARA O USUÁRIO 0", v ->
                 withA(a -> confirm(
                         "Desativar " + a.label + "?",
-                        "O aplicativo pode desaparecer do launcher e deixar de funcionar até ser reativado.",
+                        "O aplicativo pode desaparecer do launcher e deixar de funcionar até ser reativado." + (BuildConfig.APPLICATION_ID.equals(a.packageName) ? " ATENÇÃO: desativar este aplicativo também desativa SOS Toque e Soberania; você precisará de outro método para reativá-lo." : ""),
                         () -> runShell(
                                 "pm disable-user --user 0 " + sq(a.packageName) +
                                 "; pm list packages -d | grep -F " + sq(a.packageName))))));
@@ -325,8 +301,9 @@ public class MainActivity extends Activity {
                 withA(this::requestAndroidUninstall)));
 
         addHeader(root, "Instalar APK escolhido pelo proprietário");
-        root.addView(button("Selecionar APK e instalar", v -> chooseApk()));
-        root.addView(button("Abrir permissão 'Instalar apps desconhecidos'", v -> openUnknownSourcesSettings()));
+        root.addView(button("Instalar APK pelo motor ADB local", v -> startActivity(new Intent(this, LocalAdbActivity.class))));
+        root.addView(button("Alternativa: instalador convencional do Android", v -> chooseApk()));
+        root.addView(button("Alternativa: permissão de fontes desconhecidas", v -> openUnknownSourcesSettings()));
 
         addHeader(root, "Administrador do dispositivo / DPM");
         root.addView(button("Ativar como administrador do dispositivo", v -> requestDeviceAdmin()));
@@ -341,7 +318,7 @@ public class MainActivity extends Activity {
         root.addView(button("EXPORTAR RELATÓRIO TXT", v -> exportReport()));
         root.addView(button("LIMPAR LOG DESTA SESSÃO", v -> clearSessionLog()));
 
-        addHeader(root, "Shell avançado (UID do Shizuku)");
+        addHeader(root, "Shell avançado (UID do backend selecionado)");
         manualCommand = new EditText(this);
         manualCommand.setSingleLine(false);
         manualCommand.setMinLines(2);
@@ -365,6 +342,8 @@ public class MainActivity extends Activity {
         footer.setTypeface(Typeface.DEFAULT_BOLD);
         footer.setTextSize(20);
         footer.setPadding(dp(8), dp(14), dp(8), dp(14));
+        secretGame = new SecretGameDialog(this);
+        secretGame.attach(footer);
         root.addView(footer);
 
         return scroll;
@@ -455,35 +434,6 @@ public class MainActivity extends Activity {
         toast("Aplicativos carregados: " + apps.size());
     }
 
-    private void ensureShizukuPermission() {
-        if (!Shizuku.pingBinder()) {
-            renderStatus("Shizuku não está rodando.");
-            return;
-        }
-
-        try {
-            if (Shizuku.checkSelfPermission() == PERMISSION_GRANTED) {
-                bindShellService();
-            } else if (Shizuku.shouldShowRequestPermissionRationale()) {
-                renderStatus("Shizuku está rodando, mas a autorização foi negada. Libere no gerenciador Shizuku.");
-            } else {
-                renderStatus("Solicitando autorização ao Shizuku...");
-                Shizuku.requestPermission(SHIZUKU_REQUEST);
-            }
-        } catch (Throwable t) {
-            renderStatus("Falha ao falar com Shizuku: " + t.getMessage());
-        }
-    }
-
-    private void bindShellService() {
-        try {
-            renderStatus("Autorizado. Iniciando serviço shell...");
-            Shizuku.bindUserService(userServiceArgs, serviceConnection);
-        } catch (Throwable t) {
-            renderStatus("Não foi possível iniciar o serviço shell: " + t);
-        }
-    }
-
     private void splitSelectedApps() {
         AppEntry a = selected(appA);
         AppEntry b = selected(appB);
@@ -497,22 +447,61 @@ public class MainActivity extends Activity {
             return;
         }
 
-        String command =
-                "echo '[1/6] compat A'; " +
-                "am compat enable FORCE_RESIZE_APP " + sq(a.packageName) + "; " +
-                "echo '[2/6] compat B'; " +
-                "am compat enable FORCE_RESIZE_APP " + sq(b.packageName) + "; " +
-                "echo '[3/6] suporte do aparelho'; " +
-                "am supports-split-screen-multi-window 2>&1; " +
-                "echo '[4/6] abrindo A como primário'; " +
-                "am start -W --windowingMode 3 -n " + sq(a.component.flattenToString()) + " 2>&1; " +
-                "sleep 1; " +
-                "echo '[5/6] abrindo B como secundário'; " +
-                "am start -W --windowingMode 4 -n " + sq(b.component.flattenToString()) + " 2>&1; " +
-                "echo '[6/6] estado resumido'; " +
-                "dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity|windowingMode' | head -n 60";
+        confirm("Tentar divisão de tela?",
+                "O aplicativo verificará o suporte informado pelo Android e escolherá uma tentativa conforme a versão. " +
+                "Não modificará as políticas de redimensionamento dos aplicativos A e B nesta ação. " +
+                "Confira o resultado visualmente; alguns fabricantes exigem iniciar a divisão pelos aplicativos recentes.",
+                () -> runShell(MultiWindowLaunchCommand.build(a.component.flattenToString(), b.component.flattenToString())));
+    }
 
-        runShell(command);
+    private void openRecents() {
+        if (!SplitAccessibilityService.openRecents()) {
+            toast("Abra os aplicativos recentes pelo controle de navegação do Android. Se desejar, habilite o alternador em Acessibilidade.");
+        }
+    }
+
+    // Comandos importados do MEGA3-Split-Rescue v0.3, adaptados ao UserService
+    // existente. O diagnóstico não modifica configurações do aparelho.
+    private String multiWindowDiagnosticCommand() {
+        return "echo '=== MULTI-JANELA: DIAGNOSTICO ==='; " +
+                "echo SDK=$(getprop ro.build.version.sdk); " +
+                "echo FABRICANTE=$(getprop ro.product.manufacturer); " +
+                "id; " +
+                "echo '--- Android / aparelho ---'; " +
+                "getprop ro.product.model; getprop ro.build.version.release; " +
+                "echo '--- suporte multi-janela ---'; " +
+                "am supports-multiwindow 2>&1; " +
+                "am supports-split-screen-multi-window 2>&1; " +
+                "wm get-multi-window-config 2>&1; " +
+                "echo '--- flags globais ---'; " +
+                "settings get global force_resizable_activities; " +
+                "settings get global enable_non_resizable_multi_window; " +
+                "settings get global enable_freeform_support; " +
+                "echo '--- dimensoes ---'; wm size; wm density; " +
+                "echo '--- recursos ---'; " +
+                "getprop ro.config.low_ram; " +
+                "pm has-feature android.software.freeform_window_management 2>&1";
+    }
+
+    // Nenhum comando é executado sem o toque e a confirmação explícitos.
+    private String multiWindowRepairCommand() {
+        return SplitRepairCommand.verifiedFlags();
+    }
+
+    private void openSplitAccessibilitySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (Throwable t) {
+            appendLog("Não foi possível abrir Acessibilidade: " + t);
+            toast("Configuração de Acessibilidade indisponível.");
+        }
+    }
+
+    private void toggleSplitScreenFromAccessibility() {
+        String message = SplitAccessibilityService.toggleSplitScreen();
+        appendLog("Alternador split-screen: " + message);
+        if (output != null) output.setText(message);
+        toast(message);
     }
 
     private String diagnosticCommand() {
@@ -538,8 +527,7 @@ public class MainActivity extends Activity {
                 "echo '--- active admins ---'; " +
                 "(dpm list active-admins 2>&1 || true); " +
                 "echo '--- users ---'; pm list users; " +
-                "echo '--- accounts hint ---'; " +
-                "dumpsys account 2>/dev/null | head -n 80";
+                "echo '--- accounts omitted from report ---'";
     }
 
     private String fullDiagnosticCommand() {
@@ -568,27 +556,17 @@ public class MainActivity extends Activity {
     }
 
     private void runShell(String command) {
-        IControlService service = controlService;
-        if (service == null) {
-            renderStatus("Serviço shell não está pronto. Tentando reconectar...");
-            ensureShizukuPermission();
-            return;
-        }
-
-        appendLog("$ " + command);
+        LocalAdbSession local = LocalAdbSession.get(this);
+        if (!local.isReady()) { renderStatus("ADB local desconectado. Abra o motor próprio."); return; }
+        appendLog("$ [ADB local] " + command);
         output.setText("$ " + command + "\n\nexecutando...");
         executor.execute(() -> {
             String result;
-            try {
-                result = service.exec(command);
-            } catch (Throwable t) {
-                result = t.getClass().getSimpleName() + ": " + t.getMessage();
-                controlService = null;
-            }
-
+            try { result = local.execute(command); }
+            catch (Exception e) { result = "ADB local: " + e.getMessage(); }
             appendLog(result);
-            String finalResult = result;
-            runOnUiThread(() -> output.setText("$ " + command + "\n\n" + finalResult));
+            String value = result;
+            runOnUiThread(() -> { if (!isDestroyed()) output.setText("$ " + command + "\n\n" + value); });
         });
     }
 
@@ -656,7 +634,7 @@ public class MainActivity extends Activity {
     private void requestAndroidUninstall(AppEntry app) {
         confirm(
                 "Desinstalar " + app.label + "?",
-                "O pedido será entregue ao desinstalador oficial do Android. O sistema exibirá a confirmação final.",
+                "O pedido será entregue ao desinstalador oficial do Android. O sistema exibirá a confirmação final." + (BuildConfig.APPLICATION_ID.equals(app.packageName) ? " ATENÇÃO: remover este aplicativo encerra também SOS Toque e Soberania e apaga suas configurações locais." : ""),
                 () -> {
                     try {
                         Intent intent = new Intent(Intent.ACTION_DELETE);
@@ -699,7 +677,7 @@ public class MainActivity extends Activity {
 
         confirm(
                 "Remover administrador?",
-                "Isso remove apenas o papel de Device Admin deste aplicativo. Não altera Shizuku nem root.",
+                "Isso remove apenas o papel de Device Admin deste aplicativo. Não altera a autorização ADB nem root.",
                 () -> {
                     try {
                         devicePolicyManager.removeActiveAdmin(adminComponent);
@@ -736,7 +714,7 @@ public class MainActivity extends Activity {
                 String report = buildReportText();
                 out.write(report.getBytes(StandardCharsets.UTF_8));
                 out.flush();
-                appendLog("Relatório exportado: " + uri);
+                appendLog("Relatório exportado.");
                 runOnUiThread(() -> toast("Relatório TXT salvo."));
             } catch (Throwable t) {
                 appendLog("Falha ao exportar relatório: " + t);
@@ -757,22 +735,15 @@ public class MainActivity extends Activity {
         report.append("Modelo: ").append(Build.MODEL).append("\n");
         report.append("Fingerprint: ").append(Build.FINGERPRINT).append("\n");
         report.append("Device Admin ativo: ").append(isDeviceAdminActive()).append("\n");
-
-        try {
-            report.append("Shizuku binder: ").append(Shizuku.pingBinder()).append("\n");
-            if (Shizuku.pingBinder()) {
-                report.append("Shizuku UID: ").append(Shizuku.getUid()).append("\n");
-                report.append("Shizuku API: ").append(Shizuku.getVersion()).append("\n");
-                report.append("SELinux context: ").append(Shizuku.getSELinuxContext()).append("\n");
-            }
-        } catch (Throwable t) {
-            report.append("Shizuku diagnóstico: ").append(t).append("\n");
-        }
+        report.append("Backend escolhido: ").append("ADB local").append("\n");
+        report.append("ADB local verificado: ").append(LocalAdbSession.get(this).isReady()).append("\n");
 
         report.append("\n=== LOG DA SESSÃO ===\n");
         synchronized (sessionLog) {
             report.append(sessionLog);
         }
+        report.append("\n=== EVENTOS DO MOTOR ADB LOCAL ===\n").append(LocalAdbEvents.snapshot());
+        report.append("\n=== ÚLTIMA FALHA JAVA ===\n").append(DtomsApplication.lastCrash(this));
         return report.toString();
     }
 
@@ -780,6 +751,8 @@ public class MainActivity extends Activity {
         synchronized (sessionLog) {
             sessionLog.setLength(0);
         }
+        LocalAdbEvents.clear();
+        DtomsApplication.clearCrash(this);
         appendLog("Log limpo pelo usuário.");
         if (output != null) output.setText("Log da sessão limpo.");
     }
