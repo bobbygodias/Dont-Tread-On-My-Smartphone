@@ -27,6 +27,13 @@ android {
             versionNameSuffix = "-lab"
             matchingFallbacks += listOf("debug")
         }
+        // One-time physical diagnostic channel: separate installation, no phone permission.
+        create("fieldTest") {
+            initWith(getByName("integrationLab"))
+            applicationIdSuffix = ".fieldtest"
+            versionNameSuffix = "-fieldtest"
+            matchingFallbacks += listOf("debug")
+        }
         release {
             isMinifyEnabled = false
             isDebuggable = false

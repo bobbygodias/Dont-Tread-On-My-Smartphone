@@ -15,3 +15,6 @@ CI verde não comprova funcionamento físico. Registrar aparelho, versão Androi
  
 ## Decisão de Bobby
 Cinco impactos, sem prazo de sequência obrigatório. Reset em leitura inválida. Vibração: advertência, verificação do que o Android expõe, confirmação manual e atalho para configurações; não modificar automaticamente vibração, som, DND ou outras políticas. Não prometer que todas as vibrações de terceiros foram verificadas. Prioridade ao SOS; assinatura de distribuição permanece sob controle do responsável.
+
+## Exceção controlada: FIELDTEST
+O canal .fieldtest é um ensaio temporário coexistente, sem permissão CALL_PHONE, com assinatura efêmera. Permite verificar abertura, interface, treino físico sem chamadas e diagnóstico sem substituir .lab ou .preview. Não cadastrar contatos reais para o treino. Não ativar outras instâncias simultaneamente. Não utilizar em emergência. Não é canal de atualização nem release; não remover instalações anteriores. A assinatura permanente segue obrigatória para PREVIEW e distribuição final. O CI precisa aprovar e confirmar a ausência de CALL_PHONE antes de entregar o artefato.

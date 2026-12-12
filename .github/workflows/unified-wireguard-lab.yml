@@ -40,7 +40,7 @@ jobs:
             cp modules/soberania/native/wireguard/build/$abi/libsoberania-wg.so "$dir/"
           done
       - name: Compile unified native lab
-        run: gradle --no-daemon :app:assembleIntegrationLab :app:assemblePublicLab :modules:soberania:testDebugUnitTest
+        run: gradle --no-daemon :app:assembleIntegrationLab :app:assemblePublicLab :app:assembleFieldTest :modules:soberania:testDebugUnitTest
       - name: Verify JNI libraries in final APK
         run: |
           APK="$(find app/build/outputs/apk/integrationLab -name '*.apk' -type f | head -n 1)"
@@ -79,4 +79,30 @@ jobs:
         with:
           name: dont-tread-native-preview-unsigned-NOT-INSTALLABLE
           path: preview-unsigned/
+          if-no-files-found: error
+      - name: Verify signed physical test APK (no phone calls)
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/fieldTest -name '*.apk' -type f | head -n 1)"
+          test -n "$APK"
+          TOOLS="$(dirname "$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)")"
+          "$TOOLS/aapt" dump badging "$APK" > /tmp/field-badging.txt
+          grep -F "package: name='org.donttreadonmysmartphone.app.fieldtest'" /tmp/field-badging.txt
+          "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/field-manifest.txt
+          if grep -Ei 'android.permission.CALL_PHONE|moe\.shizuku|rikka\.shizuku|android:debuggable.*0xffffffff' /tmp/field-manifest.txt; then exit 1; fi
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          unzip -l "$APK" > /tmp/field-files.txt
+          for abi in arm64-v8a x86_64; do
+            grep "lib/$abi/libsoberania-wireguard-go.so" /tmp/field-files.txt
+            grep "lib/$abi/libsoberania-wg.so" /tmp/field-files.txt
+          done
+          mkdir -p field-test
+          cp "$APK" field-test/DTOMS-0.3.2-FIELDTEST.apk
+          cd field-test
+          sha256sum DTOMS-0.3.2-FIELDTEST.apk > SHA256SUMS
+          git rev-parse HEAD > SOURCE-COMMIT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dont-tread-native-fieldtest-NO-CALLS
+          path: field-test/
           if-no-files-found: error
