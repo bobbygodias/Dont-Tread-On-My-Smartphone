@@ -46,6 +46,8 @@ public final class OverlayService extends Service implements SensorEventListener
     private long knockSamples,knockRejected,knockEvents,knockOn,knockDarkUnlocked,knockDarkLocked,knockGate;
     private long stateOnTicks,stateDarkUnlockedTicks,stateDarkLockedTicks;
     private boolean screenOnProbe;
+    private String activityPermissionAtStart="não avaliada";
+    private String activityPermissionState(){if(Build.VERSION.SDK_INT<29)return "não aplicável (API anterior a 29)";return checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION)==PackageManager.PERMISSION_GRANTED?"autorizada":"não autorizada";}
     private int knockPeaks;
     private String knockSensorType="indisponível";
     static boolean motionMode(String value){return KNOCK_TRAIN.equals(value)||KNOCK_PROBE.equals(value);}
@@ -128,6 +130,7 @@ public final class OverlayService extends Service implements SensorEventListener
             if(KnockVibrationCheck.knownEnabled(this))return fail("Desative o modo vibratório e o retorno tátil antes do teste.");
             if(KnockVibrationCheck.hasMotor(this)&&!Prefs.get(this).getBoolean("knock_vibration_confirmed",false))
                 return fail("Confirme a desativação manual da vibração.");
+            activityPermissionAtStart=activityPermissionState();
             knockTraining=true;knockHandoff=false;knockSamples=knockRejected=knockEvents=knockOn=knockDarkUnlocked=knockDarkLocked=knockGate=0;stateOnTicks=stateDarkUnlockedTicks=stateDarkLockedTicks=0;knockPeaks=0;knockSensorType="indisponível";
             knockId=java.util.UUID.randomUUID().toString();
             knockTicket.begin(knockId);
@@ -296,7 +299,7 @@ public final class OverlayService extends Service implements SensorEventListener
     private void finishKnock(String result){
         if(!knockTraining)return;
         knockTraining=false;
-        String diagnostic="Modo: "+(screenOnProbe?"diagnóstico tela acesa":"treino tela apagada e bloqueada")+"\nSensor: "+knockSensorType+
+        String diagnostic="Atividade física no início: "+activityPermissionAtStart+"\nAtividade física no fim: "+activityPermissionState()+"\nModo: "+(screenOnProbe?"diagnóstico tela acesa":"treino tela apagada e bloqueada")+"\nSensor: "+knockSensorType+
             "\nEventos recebidos: "+knockEvents+"\nEventos com tela interativa: "+knockOn+"\nEventos com tela apagada sem bloqueio: "+knockDarkUnlocked+"\nEventos com tela apagada e bloqueada: "+knockDarkLocked+
             "\nObservações do estado (intervalo ~1s) interativa/apagada sem bloqueio/apagada bloqueada: "+stateOnTicks+"/"+stateDarkUnlockedTicks+"/"+stateDarkLockedTicks+
             "\nEventos fora das condições de treino: "+knockGate+"\nAmostras elegíveis: "+knockSamples+

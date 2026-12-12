@@ -76,6 +76,19 @@ public final class MainActivity extends Activity {
             Ui.button(l,"3. ATIVAR SOS com tela apagada",Ui.RED,()->beginSensor(false));
         }
         Ui.text(l,"LAB: cinco batidas físicas no aparelho",22,Ui.AMBER);
+        if(Build.VERSION.SDK_INT>=29 && declaresPermission(Manifest.permission.ACTIVITY_RECOGNITION)){
+            Ui.text(l,"Experimento opcional — atividade física: "+activityPermissionState(),19,Color.WHITE);
+            Ui.button(l,"Autorizar atividade física (opcional)",Ui.CARD,()->{
+                if(OverlayService.running()){message("Treino em execução","Encerre o treino antes de mudar a permissão.");return;}
+                if(checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION)==PackageManager.PERMISSION_GRANTED){openAppPermissions();return;}
+                new AlertDialog.Builder(this).setTitle("Experimento de compatibilidade")
+                    .setMessage("Compare o mesmo treino antes e depois de autorizar atividade física. Não coletamos passos, atividades ou dados corporais. A permissão não garante acesso ao sensor e não é necessária para iniciar o treino.")
+                    .setPositiveButton("Solicitar permissão",(dialog,which)->requestPermissions(new String[]{Manifest.permission.ACTIVITY_RECOGNITION},23))
+                    .setNeutralButton("Configurações",(dialog,which)->openAppPermissions())
+                    .setNegativeButton("Agora não",null).show();
+            });
+            Ui.button(l,"Abrir permissões deste aplicativo",Ui.CARD,()->openAppPermissions());
+        }
         Ui.text(l,Prefs.get(this).getString("knock_result","Nenhum treino realizado."),18,Color.WHITE);
         Ui.button(l,"Exportar diagnóstico SOS em TXT",Ui.CARD,()->{
             Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -124,9 +137,12 @@ public final class MainActivity extends Activity {
         });
         Ui.text(l,"Se reiniciar ou forçar a parada do aplicativo, abra-o e ative novamente. Mantenha o SOS original do celular disponível.",17,Color.LTGRAY);
     }
-    private boolean declaresCallPermission(){
+    private String activityPermissionState(){return checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION)==PackageManager.PERMISSION_GRANTED?"autorizada":"não autorizada";}
+    private void openAppPermissions(){openSettings(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
+    private boolean declaresCallPermission(){return declaresPermission(Manifest.permission.CALL_PHONE);}
+    private boolean declaresPermission(String requested){
         try{String[] permissions=getPackageManager().getPackageInfo(getPackageName(),PackageManager.GET_PERMISSIONS).requestedPermissions;
-            if(permissions!=null)for(String permission:permissions)if(Manifest.permission.CALL_PHONE.equals(permission))return true;
+            if(permissions!=null)for(String permission:permissions)if(requested.equals(permission))return true;
         }catch(PackageManager.NameNotFoundException ignored){}return false;
     }
     private boolean readyToCall(){
@@ -245,6 +261,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] p,int[] granted){
         super.onRequestPermissionsResult(request,p,granted);
+        if(request==23){if(!editing)home();message("Atividade física",activityPermissionState()+". O treino continua disponível em ambos os estados.");return;}
         if(granted.length==0 || granted[0]!=PackageManager.PERMISSION_GRANTED)message("Permissão não concedida",request==22?"Notificações não autorizadas. Abra as permissões do DTOMS e permita notificações para o treino.":request==21?"Chamadas telefônicas não autorizadas. Esta permissão não é necessária para treino.":"O Android não concedeu a permissão solicitada.");
         else message("Permissão concedida","Toque novamente no teste ou na ativação para continuar.");
         if(!editing)home();
