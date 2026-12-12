@@ -76,6 +76,11 @@ public final class MainActivity extends Activity {
         }
         Ui.text(l,"LAB: cinco batidas físicas no aparelho",22,Ui.AMBER);
         Ui.text(l,Prefs.get(this).getString("knock_result","Nenhum treino realizado."),18,Color.WHITE);
+        Ui.button(l,"Exportar diagnóstico SOS em TXT",Ui.CARD,()->{
+            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain").putExtra(Intent.EXTRA_TITLE,"DTOMS-SOS-diagnostico.txt");
+            try{startActivityForResult(i,41);}catch(RuntimeException ex){message("Exportação indisponível","O Android não abriu o seletor de arquivos.");}
+        });
         Sensor motion=OverlayService.motionSensor(this);
         if(motion==null)Ui.text(l,"Android não disponibilizou sensor de movimento. Não é possível testar este modo.",18,Ui.AMBER);
         else {
@@ -210,6 +215,15 @@ public final class MainActivity extends Activity {
     }
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==41 && result==RESULT_OK && data!=null && data.getData()!=null){
+            String report="DTOMS SOS — diagnóstico de treino, não validação médica\nAndroid API: "+Build.VERSION.SDK_INT+"\nResultado: "+Prefs.get(this).getString("knock_result","Nenhum treino realizado.")+"\n"+Prefs.get(this).getString("knock_diag","Sem amostras registradas.")+"\n";
+            try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){
+                if(out==null)throw new java.io.IOException("Sem destino");
+                out.write(report.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                message("Diagnóstico salvo","Nenhum contato, número ou amostra bruta de sensor foi incluído.");
+            }catch(Exception ex){message("Falha ao exportar","Não foi possível gravar o arquivo.");}
+            return;
+        }
         if(request==40 && result==RESULT_OK && data!=null && data.getData()!=null && editing){
             try(Cursor c=getContentResolver().query(data.getData(),new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,ContactsContract.CommonDataKinds.Phone.NUMBER},null,null,null)){
                 if(c!=null && c.moveToFirst()){names[picking].setText(c.getString(0));numbers[picking].setText(c.getString(1));}

@@ -17,6 +17,7 @@ final class FiveKnockDetector {
         this.threshold=threshold;release=threshold*0.45;this.debounce=debounce;this.window=window;
     }
     void reset() {lastSample=quietSince=first=last=-1;count=0;armed=false;}
+    int progress(){return count;}
     int update(double magnitude,long time) {
         if(!Double.isFinite(magnitude)||magnitude<0||time<0){reset();return 0;}
         if(lastSample>=0&&(time<=lastSample||time-lastSample>500)){reset();}
