@@ -34,7 +34,7 @@ public final class MainActivity extends Activity {
     private TextView serviceStatus;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private int picking;
-    private final Runnable refresh=new Runnable(){public void run(){if(!editing && serviceStatus!=null){String value=status();if(!value.contentEquals(serviceStatus.getText()))serviceStatus.setText(value);}handler.postDelayed(this,1000);}};
+    private final Runnable refresh=new Runnable(){public void run(){updateProbeScreen();if(!editing && serviceStatus!=null){String value=status();if(!value.contentEquals(serviceStatus.getText()))serviceStatus.setText(value);}handler.postDelayed(this,1000);}};
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         if(b!=null && b.getBoolean("editing",false)) {
@@ -45,15 +45,16 @@ public final class MainActivity extends Activity {
         } else home();
     }
     @Override public void onResume(){super.onResume();if(!editing)home();handler.removeCallbacks(refresh);handler.post(refresh);}
-    @Override public void onPause(){handler.removeCallbacks(refresh);if(pad!=null)pad.reset();super.onPause();}
+    private void updateProbeScreen(){if(OverlayService.KNOCK_PROBE.equals(OverlayService.mode())&&OverlayService.motionTrainingActive())getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
+    @Override public void onPause(){getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);handler.removeCallbacks(refresh);if(pad!=null)pad.reset();super.onPause();}
     @Override public void onDestroy(){handler.removeCallbacksAndMessages(null);if(pad!=null)pad.close();super.onDestroy();}
     private void message(String title,String value){new AlertDialog.Builder(this).setTitle(title).setMessage(value).setPositiveButton("Entendi",null).show();}
     private boolean callGranted(){return checkSelfPermission(Manifest.permission.CALL_PHONE)==PackageManager.PERMISSION_GRANTED;}
     private String status(){
         String error=Prefs.get(this).getString("service_error","");
         String mode=OverlayService.mode();
-        if(OverlayService.KNOCK_PROBE.equals(mode))return "DIAGNÓSTICO · mantenha a tela acesa e dê cinco batidas suaves na carcaça. Nenhuma ligação.";
-        if(OverlayService.KNOCK_TRAIN.equals(mode))return "LAB · Batidas físicas em teste. Bloqueie e apague a tela. Nenhuma ligação será feita.";
+        if(OverlayService.KNOCK_PROBE.equals(mode))return "DIAGNÓSTICO · mantenha a tela acesa e dê cinco batidas suaves na carcaça. Nenhuma ligação."+OverlayService.liveMotionStatus();
+        if(OverlayService.KNOCK_TRAIN.equals(mode))return "LAB · Batidas físicas em teste. Bloqueie e apague a tela. Nenhuma ligação será feita."+OverlayService.liveMotionStatus();
         if(OverlayService.ARMED.equals(mode))return "ATIVO · Sensor para tela apagada e bloqueada.\nCubra e descubra o topo cinco vezes.";
         if(OverlayService.TRAIN.equals(mode))return "TESTE EM ANDAMENTO · Nenhuma ligação.\nApague a tela e cubra/descubra o topo cinco vezes.";
         if(OverlayService.TOUCH.equals(mode))return "Botão flutuante ativo. Sensor para tela apagada DESATIVADO.";
@@ -245,6 +246,7 @@ public final class MainActivity extends Activity {
     @Override public void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
         if(request==41 && result==RESULT_OK && data!=null && data.getData()!=null){
+            OverlayService.snapshotMotionForExport();
             String report="DTOMS SOS — diagnóstico de treino, não validação médica\nAndroid API: "+Build.VERSION.SDK_INT+"\nResultado: "+Prefs.get(this).getString("knock_result","Nenhum treino realizado.")+"\n"+Prefs.get(this).getString("knock_diag","Sem amostras registradas.")+"\n";
             try(java.io.OutputStream out=getContentResolver().openOutputStream(data.getData())){
                 if(out==null)throw new java.io.IOException("Sem destino");

@@ -10,8 +10,8 @@ android {
         applicationId = "org.donttreadonmysmartphone.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.3.4-integration-dev"
+        versionCode = 8
+        versionName = "0.3.5-integration-dev"
     }
 
     buildFeatures {
@@ -30,7 +30,7 @@ android {
         // One-time physical diagnostic channel: separate installation, no phone permission.
         create("fieldTest") {
             initWith(getByName("integrationLab"))
-            applicationIdSuffix = ".fieldtestperm"
+            applicationIdSuffix = ".fieldtestmeasure"
             versionNameSuffix = "-fieldtest"
             matchingFallbacks += listOf("debug")
         }

@@ -48,7 +48,17 @@ public final class OverlayService extends Service implements SensorEventListener
     private boolean screenOnProbe;
     private String activityPermissionAtStart="não avaliada";
     private String activityPermissionState(){if(Build.VERSION.SDK_INT<29)return "não aplicável (API anterior a 29)";return checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION)==PackageManager.PERMISSION_GRANTED?"autorizada":"não autorizada";}
-    private int knockPeaks;
+    private int knockPeaks,knockThreshold;
+    private long aboveThreshold;
+    private double maximumMagnitude;
+    private long diagnosticStart;
+    static boolean motionTrainingActive(){return instance!=null&&instance.knockTraining;}
+    static String liveMotionStatus(){
+        OverlayService i=instance;
+        if(i==null||!i.knockTraining)return "";
+        return "\nEventos recebidos: "+i.knockEvents+" | Picos aceitos: "+i.knockPeaks+" | Sequência: "+i.knockProgress+"/5";
+    }
+    static void snapshotMotionForExport(){if(motionTrainingActive())instance.saveKnockSnapshot();}
     private String knockSensorType="indisponível";
     static boolean motionMode(String value){return KNOCK_TRAIN.equals(value)||KNOCK_PROBE.equals(value);}
     static int knockProgress() { return instance==null?0:instance.knockProgress; }
@@ -132,6 +142,8 @@ public final class OverlayService extends Service implements SensorEventListener
                 return fail("Confirme a desativação manual da vibração.");
             activityPermissionAtStart=activityPermissionState();
             knockTraining=true;knockHandoff=false;knockSamples=knockRejected=knockEvents=knockOn=knockDarkUnlocked=knockDarkLocked=knockGate=0;stateOnTicks=stateDarkUnlockedTicks=stateDarkLockedTicks=0;knockPeaks=0;knockSensorType="indisponível";
+            diagnosticStart=SystemClock.elapsedRealtime();maximumMagnitude=0;aboveThreshold=0;knockThreshold=Prefs.get(this).getInt("knock_threshold",14);
+            if(knockThreshold!=10&&knockThreshold!=14&&knockThreshold!=18)knockThreshold=14;
             knockId=java.util.UUID.randomUUID().toString();
             knockTicket.begin(knockId);
             Prefs.get(this).edit().putBoolean("knock_screen_off_verified",false).putString("knock_result","Aguardando cinco batidas. Se o processo for encerrado, o teste não foi concluído.").remove("knock_diag").apply();
@@ -153,11 +165,10 @@ public final class OverlayService extends Service implements SensorEventListener
                 cpu=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"sostoque:knock-training");
                 cpu.setReferenceCounted(false);cpu.acquire(screenOnProbe?35000L:185000L);
             }
-            int threshold=Prefs.get(this).getInt("knock_threshold",14);
-            if(threshold!=10&&threshold!=14&&threshold!=18)threshold=14;
-            knocks=new FiveKnockDetector(threshold,140,0);
+            knocks=new FiveKnockDetector(knockThreshold,140,0);
             motion=new MotionMagnitude(proximity.getType()==Sensor.TYPE_LINEAR_ACCELERATION);
             started=SystemClock.elapsedRealtime();lastMotionAt=started;lockedSince=0;motionLocked=false;knockProgress=0;
+            saveKnockSnapshot();
             handler.postDelayed(motionWatchdog,1000);
         } else if(!TOUCH.equals(mode)) {
             proximity=sensor(this);
@@ -241,7 +252,7 @@ public final class OverlayService extends Service implements SensorEventListener
         if(training)stopSelf();
     }
     private final Runnable motionWatchdog=new Runnable(){public void run(){
-        if(!motionMode(mode))return;
+        if(!motionMode(mode)||!knockTraining)return;
         if(KnockVibrationCheck.knownEnabled(OverlayService.this)){knockTicket.cancel();fail("Vibração conhecida reativada; teste interrompido.");return;}
         long now=SystemClock.elapsedRealtime();
         boolean interactive=power.isInteractive();
@@ -254,6 +265,11 @@ public final class OverlayService extends Service implements SensorEventListener
                 return;
             }
         }else lockedSince=0;
+        if(now-diagnosticStart>=(screenOnProbe?30000L:180000L)){
+            String reason=screenOnProbe?"Diagnóstico de movimento de 30 segundos encerrado.":"Treino de 3 minutos encerrado sem confirmação.";
+            finishKnock(reason);stopSelf();return;
+        }
+        saveKnockSnapshot();
         handler.postDelayed(this,1000);
     }};
     private void onMotion(SensorEvent e){
@@ -275,6 +291,7 @@ public final class OverlayService extends Service implements SensorEventListener
         double magnitude=motion.sample(e.values[0],e.values[1],e.values[2],time);
         knockSamples++;
         if(!Double.isFinite(magnitude))knockRejected++;
+        else {maximumMagnitude=Math.max(maximumMagnitude,magnitude);if(magnitude>=knockThreshold)aboveThreshold++;}
         int count=knocks.update(magnitude,time);
         knockProgress=knocks.progress();
         if(count==0)return;
@@ -296,14 +313,24 @@ public final class OverlayService extends Service implements SensorEventListener
         }
         stopSelf();
     }
-    private void finishKnock(String result){
+    private void saveKnockSnapshot(){
         if(!knockTraining)return;
-        knockTraining=false;
-        String diagnostic="Atividade física no início: "+activityPermissionAtStart+"\nAtividade física no fim: "+activityPermissionState()+"\nModo: "+(screenOnProbe?"diagnóstico tela acesa":"treino tela apagada e bloqueada")+"\nSensor: "+knockSensorType+
+        Prefs.get(this).edit().putString("knock_diag",knockDiagnostic(false)).apply();
+    }
+    private String knockDiagnostic(boolean terminal){
+        return "Estado do relatório: "+(terminal?"final do serviço (não comprova validação)":"parcial — última amostra de diagnóstico; não comprova conclusão")+
+            "\nDuração observada (ms): "+Math.max(0,SystemClock.elapsedRealtime()-diagnosticStart)+
+            "\nLimiar (m/s²): "+knockThreshold+"\nMagnitude máxima elegível (m/s²): "+String.format(java.util.Locale.ROOT,"%.2f",maximumMagnitude)+
+            "\nAmostras no limiar ou acima: "+aboveThreshold+"\nSequência atual: "+knockProgress+"/5\n"+"Atividade física no início: "+activityPermissionAtStart+"\nAtividade física no fim: "+activityPermissionState()+"\nModo: "+(screenOnProbe?"diagnóstico tela acesa":"treino tela apagada e bloqueada")+"\nSensor: "+knockSensorType+
             "\nEventos recebidos: "+knockEvents+"\nEventos com tela interativa: "+knockOn+"\nEventos com tela apagada sem bloqueio: "+knockDarkUnlocked+"\nEventos com tela apagada e bloqueada: "+knockDarkLocked+
             "\nObservações do estado (intervalo ~1s) interativa/apagada sem bloqueio/apagada bloqueada: "+stateOnTicks+"/"+stateDarkUnlockedTicks+"/"+stateDarkLockedTicks+
             "\nEventos fora das condições de treino: "+knockGate+"\nAmostras elegíveis: "+knockSamples+
             "\nAmostras rejeitadas/indisponíveis: "+knockRejected+"\nPicos aceitos: "+knockPeaks+"\nChamadas: nenhuma";
+    }
+    private void finishKnock(String result){
+        if(!knockTraining)return;
+        String diagnostic=knockDiagnostic(true);
+        knockTraining=false;
         Prefs.get(this).edit().putString("knock_result",result).putString("knock_diag",diagnostic).apply();
         if(!knockHandoff)knockTicket.cancel();
     }

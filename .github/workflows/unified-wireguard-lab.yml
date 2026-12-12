@@ -87,7 +87,7 @@ jobs:
           test -n "$APK"
           TOOLS="$(dirname "$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)")"
           "$TOOLS/aapt" dump badging "$APK" > /tmp/field-badging.txt
-          grep -F "package: name='org.donttreadonmysmartphone.app.fieldtestperm'" /tmp/field-badging.txt
+          grep -F "package: name='org.donttreadonmysmartphone.app.fieldtestmeasure'" /tmp/field-badging.txt
           "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/field-manifest.txt
           if grep -Ei 'android.permission.CALL_PHONE|moe\.shizuku|rikka\.shizuku|android:debuggable.*0xffffffff' /tmp/field-manifest.txt; then exit 1; fi
           grep -F "android.permission.ACTIVITY_RECOGNITION" /tmp/field-manifest.txt
@@ -99,9 +99,9 @@ jobs:
             grep "lib/$abi/libsoberania-wg.so" /tmp/field-files.txt
           done
           mkdir -p field-test
-          cp "$APK" field-test/DTOMS-0.3.4-FIELDTEST-PERM.apk
+          cp "$APK" field-test/DTOMS-0.3.5-FIELDTEST-MEASURE.apk
           cd field-test
-          sha256sum DTOMS-0.3.4-FIELDTEST-PERM.apk > SHA256SUMS
+          sha256sum DTOMS-0.3.5-FIELDTEST-MEASURE.apk > SHA256SUMS
           git rev-parse HEAD > SOURCE-COMMIT
       - uses: actions/upload-artifact@v4
         with:
