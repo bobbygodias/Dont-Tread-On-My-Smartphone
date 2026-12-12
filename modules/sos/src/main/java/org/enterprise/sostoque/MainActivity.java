@@ -52,18 +52,19 @@ public final class MainActivity extends Activity {
     private String status(){
         String error=Prefs.get(this).getString("service_error","");
         String mode=OverlayService.mode();
+        if(OverlayService.KNOCK_PROBE.equals(mode))return "DIAGNÓSTICO · mantenha a tela acesa e dê cinco batidas suaves na carcaça. Nenhuma ligação.";
         if(OverlayService.KNOCK_TRAIN.equals(mode))return "LAB · Batidas físicas em teste. Bloqueie e apague a tela. Nenhuma ligação será feita.";
         if(OverlayService.ARMED.equals(mode))return "ATIVO · Sensor para tela apagada e bloqueada.\nCubra e descubra o topo cinco vezes.";
         if(OverlayService.TRAIN.equals(mode))return "TESTE EM ANDAMENTO · Nenhuma ligação.\nApague a tela e cubra/descubra o topo cinco vezes.";
         if(OverlayService.TOUCH.equals(mode))return "Botão flutuante ativo. Sensor para tela apagada DESATIVADO.";
-        return "SOS em segundo plano DESATIVADO."+(error.isEmpty()?"":"\n"+error);
+        return "SOS em segundo plano DESATIVADO."+(error.isEmpty()?"":"\n"+error)+"\n"+Prefs.get(this).getString("knock_result","");
     }
     private void home(){
         editing=false;if(pad!=null)pad.close();pad=null;
         LinearLayout l=Ui.screen(this);Ui.title(l,"SOS Toque");
         Ui.text(l,"Ajuda sem apertar o botão lateral",21,Ui.AMBER);
         serviceStatus=Ui.text(l,status(),19,Color.WHITE);
-        Ui.text(l,Prefs.valid(this)?"Contato principal: "+Prefs.name(this,Prefs.primary(this)):"Primeiro, escolha quem deve receber a ligação.",20,Color.WHITE);
+        Ui.text(l,declaresCallPermission()?(Prefs.valid(this)?"Contato principal: "+Prefs.name(this,Prefs.primary(this)):"Primeiro, escolha quem deve receber a ligação."):"EDIÇÃO DE TESTE: chamadas indisponíveis. Não precisa cadastrar contatos.",20,Color.WHITE);
         Ui.button(l,Prefs.valid(this)?"Contatos e ajustes":"1. Escolher contato da agenda",Ui.CARD,()->settings());
         Sensor s=OverlayService.sensor(this);
         if(s==null)Ui.text(l,"Sensor de aproximação não encontrado. O modo de proximidade não está disponível neste aparelho.",19,Ui.AMBER);
@@ -93,12 +94,18 @@ public final class MainActivity extends Activity {
                 Ui.text(l,"Desative a vibração de chamadas, notificações e retorno tátil antes do teste. Preserve o som de alertas importantes. O Android não permite verificar todas as vibrações de outros apps.",18,Ui.AMBER);
                 Ui.button(l,"Configurações de som e vibração",Ui.CARD,()->openSettings(new Intent(Settings.ACTION_SOUND_SETTINGS)));
             } else Ui.text(l,"Android não informou motor de vibração.",17,Color.WHITE);
+            CheckBox raw=new CheckBox(this);raw.setText("Preferir acelerômetro bruto no diagnóstico");raw.setTextSize(19);raw.setChecked(Prefs.get(this).getBoolean("knock_raw_preferred",false));l.addView(raw);
+            Ui.button(l,"Diagnosticar movimento com tela acesa — 30 segundos",Ui.CARD,()->{
+                if(OverlayService.running()){message("SOS em execução","Desative o modo atual antes do diagnóstico.");return;}
+                Prefs.get(this).edit().putBoolean("knock_raw_preferred",raw.isChecked()).putInt("knock_threshold",new int[]{10,14,18}[sensitivity.getSelectedItemPosition()]).apply();
+                beginKnockTest(true);
+            });
             Ui.button(l,"Testar cinco batidas — sem ligação",Ui.CARD,()->{
                 if(OverlayService.running()){message("SOS em execução","Desative o modo atual antes de iniciar o teste.");return;}
                 Prefs.get(this).edit().putInt("knock_threshold",new int[]{10,14,18}[sensitivity.getSelectedItemPosition()])
-                     .remove("knock_window")
+                     .putBoolean("knock_raw_preferred",raw.isChecked()).remove("knock_window")
                     .putBoolean("knock_screen_off_verified",false).apply();
-                beginKnockTest();
+                beginKnockTest(false);
             });
             Ui.text(l,Prefs.get(this).getBoolean("knock_screen_off_verified",false)?"Teste de batidas aprovado neste aparelho. Chamadas ainda não habilitadas neste modo.":"Modo experimental: não use como proteção de emergência.",17,Ui.AMBER);
         }
@@ -108,16 +115,22 @@ public final class MainActivity extends Activity {
         Ui.text(l,"Também disponível com a tela acesa",20,Ui.AMBER);
         Button touch=Ui.button(l,"",Ui.RED,null);touch.setMinHeight(Ui.dp(this,150));touch.setTextSize(27);
         pad=new TapPad(touch,Prefs.taps(this),false,false,()->{
-            if(readyToCall())TriggerActivity.open(this,Prefs.primary(this),false,false);pad.reset();
+            if(!declaresCallPermission())TriggerActivity.open(this,Prefs.primary(this),true,false);else if(readyToCall())TriggerActivity.open(this,Prefs.primary(this),false,false);pad.reset();
         });
         Ui.button(l,"Treinar toques sem ligar",Ui.CARD,()->startActivity(new Intent(this,ReadyActivity.class).putExtra("training",true)));
-        Ui.button(l,"Manter tela SOS acesa",Ui.CARD,()->{if(readyToCall())startActivity(new Intent(this,ReadyActivity.class));});
+        Ui.button(l,"Manter tela SOS acesa",Ui.CARD,()->{if(!declaresCallPermission())startActivity(new Intent(this,ReadyActivity.class).putExtra("training",true));else if(readyToCall())startActivity(new Intent(this,ReadyActivity.class));});
         Ui.button(l,"Somente botão sobre outros apps",Ui.CARD,()->{
             if(readyToCall() && overlayReady()){OverlayService.start(this,OverlayService.TOUCH);handler.postDelayed(()->home(),250);}
         });
         Ui.text(l,"Se reiniciar ou forçar a parada do aplicativo, abra-o e ative novamente. Mantenha o SOS original do celular disponível.",17,Color.LTGRAY);
     }
+    private boolean declaresCallPermission(){
+        try{String[] permissions=getPackageManager().getPackageInfo(getPackageName(),PackageManager.GET_PERMISSIONS).requestedPermissions;
+            if(permissions!=null)for(String permission:permissions)if(Manifest.permission.CALL_PHONE.equals(permission))return true;
+        }catch(PackageManager.NameNotFoundException ignored){}return false;
+    }
     private boolean readyToCall(){
+        if(!declaresCallPermission()){message("Modo de teste","Chamadas foram removidas desta edição. Utilize o treinamento sem ligação.");return false;}
         if(!Prefs.valid(this)){settings();return false;}
         if(!callGranted()){requestPermissions(new String[]{Manifest.permission.CALL_PHONE},21);return false;}
         return true;
@@ -129,10 +142,10 @@ public final class MainActivity extends Activity {
             .setPositiveButton("Abrir permissão",(d,w)->openSettings(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))))
             .setNegativeButton("Voltar",null).show();return false;
     }
-    private void beginKnockTest(){
-        if(!overlayReady())return;
+    private void beginKnockTest(boolean probe){
+        if(!probe&&!overlayReady())return;
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},22);return;}
-        if(!OverlayService.batteryReady(this)){
+        if(!probe&&!OverlayService.batteryReady(this)){
             new AlertDialog.Builder(this).setTitle("Escuta com tela apagada")
                 .setMessage("Autorize funcionamento sem otimização de bateria para o teste de três minutos. Pode aumentar consumo.")
                 .setPositiveButton("Permitir",(d,w)->openSettings(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,Uri.parse("package:"+getPackageName()))))
@@ -142,8 +155,8 @@ public final class MainActivity extends Activity {
             message("Vibração ainda ativa","Desative o modo vibratório e o retorno tátil nas configurações. Depois retorne ao teste.");return;
         }
         new AlertDialog.Builder(this).setTitle("Treino de cinco batidas físicas")
-            .setMessage("Bloqueie e apague a tela. Espere dois segundos e dê cinco batidas suaves no aparelho, no seu ritmo. Não precisa contar segundos. Ao iniciar, você confirma que desligou a vibração do aparelho quando disponível. O SOS não vibra durante este teste. Se funcionar, a tela mostrará a confirmação. Nenhuma ligação será feita.")
-            .setPositiveButton("Confirmar e iniciar teste",(d,w)->{Prefs.get(this).edit().putBoolean("knock_vibration_confirmed",true).apply();OverlayService.start(this,OverlayService.KNOCK_TRAIN);handler.postDelayed(()->home(),250);})
+            .setMessage(probe?"Mantenha a tela acesa. Dê cinco batidas suaves na carcaça. Confirme a vibração desativada. O diagnóstico termina em 30 segundos e não faz ligações.":"Bloqueie e apague a tela. Espere dois segundos e dê cinco batidas suaves no aparelho, no seu ritmo. Não precisa contar segundos. Ao iniciar, você confirma que desligou a vibração do aparelho quando disponível. O SOS não vibra durante este teste. Se funcionar, a tela mostrará a confirmação. Nenhuma ligação será feita.")
+            .setPositiveButton("Confirmar e iniciar teste",(d,w)->{Prefs.get(this).edit().putBoolean("knock_vibration_confirmed",true).apply();OverlayService.start(this,probe?OverlayService.KNOCK_PROBE:OverlayService.KNOCK_TRAIN);handler.postDelayed(()->home(),250);})
             .setNegativeButton("Cancelar",null).show();
     }
     private void beginSensor(boolean training){
@@ -232,7 +245,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request,String[] p,int[] granted){
         super.onRequestPermissionsResult(request,p,granted);
-        if(granted.length==0 || granted[0]!=PackageManager.PERMISSION_GRANTED)message("Permissão não concedida","O modo que depende desta permissão ainda não está pronto. Você pode autorizá-la em Configurações, Aplicativos, SOS Toque, Permissões.");
+        if(granted.length==0 || granted[0]!=PackageManager.PERMISSION_GRANTED)message("Permissão não concedida",request==22?"Notificações não autorizadas. Abra as permissões do DTOMS e permita notificações para o treino.":request==21?"Chamadas telefônicas não autorizadas. Esta permissão não é necessária para treino.":"O Android não concedeu a permissão solicitada.");
         else message("Permissão concedida","Toque novamente no teste ou na ativação para continuar.");
         if(!editing)home();
     }

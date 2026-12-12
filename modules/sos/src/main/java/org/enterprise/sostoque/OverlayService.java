@@ -28,7 +28,7 @@ import android.view.WindowManager;
 import android.widget.Button;
 
 public final class OverlayService extends Service implements SensorEventListener {
-    static final String OFF="off", TRAIN="train", ARMED="armed", TOUCH="touch", KNOCK_TRAIN="knock_train";
+    static final String OFF="off", TRAIN="train", ARMED="armed", TOUCH="touch", KNOCK_TRAIN="knock_train", KNOCK_PROBE="knock_probe";
     static OverlayService instance;
     private String mode=OFF;
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -43,9 +43,12 @@ public final class OverlayService extends Service implements SensorEventListener
     static final KnockTestTicket knockTicket=new KnockTestTicket();
     private String knockId;
     private boolean knockTraining,knockHandoff;
-    private long knockSamples,knockRejected;
+    private long knockSamples,knockRejected,knockEvents,knockOn,knockDarkUnlocked,knockDarkLocked,knockGate;
+    private long stateOnTicks,stateDarkUnlockedTicks,stateDarkLockedTicks;
+    private boolean screenOnProbe;
     private int knockPeaks;
     private String knockSensorType="indisponível";
+    static boolean motionMode(String value){return KNOCK_TRAIN.equals(value)||KNOCK_PROBE.equals(value);}
     static int knockProgress() { return instance==null?0:instance.knockProgress; }
     private PowerManager power;
     private PowerManager.WakeLock cpu;
@@ -83,7 +86,7 @@ public final class OverlayService extends Service implements SensorEventListener
         java.util.List<Sensor> candidates=motionCandidates(c);
         return candidates.isEmpty()?null:candidates.get(0);
     }
-    private static boolean trainingMode(String mode){return TRAIN.equals(mode)||KNOCK_TRAIN.equals(mode);}
+    private static boolean trainingMode(String mode){return TRAIN.equals(mode)||motionMode(mode);}
     static boolean batteryReady(Context c) {
         PowerManager p=(PowerManager)c.getSystemService(POWER_SERVICE);
         return p!=null && p.isIgnoringBatteryOptimizations(c.getPackageName());
@@ -109,29 +112,30 @@ public final class OverlayService extends Service implements SensorEventListener
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
         if(intent!=null && "stop".equals(intent.getAction())) { finishKnock("Treino cancelado."); knockTicket.cancel(); Prefs.get(this).edit().putString("service_mode",OFF).apply();stopSelf();return START_NOT_STICKY; }
         String requested=intent==null?Prefs.get(this).getString("service_mode",OFF):intent.getStringExtra("mode");
-        if(!ARMED.equals(requested)&&!TRAIN.equals(requested)&&!TOUCH.equals(requested)&&!KNOCK_TRAIN.equals(requested))requested=OFF;
+        if(!ARMED.equals(requested)&&!TRAIN.equals(requested)&&!TOUCH.equals(requested)&&!motionMode(requested))requested=OFF;
         finishKnock("Treino anterior interrompido.");
         knockTicket.cancel();
-        mode=requested;
+        mode=requested;screenOnProbe=KNOCK_PROBE.equals(mode);
         // Foreground immediately; prerequisites are checked again before registering anything.
         startForeground(1701,notification());
         releaseSensors();removeFloating();
-        if(OFF.equals(mode) || !Settings.canDrawOverlays(this))return fail("Permissão para aparecer sobre outros apps ausente.");
+        if(OFF.equals(mode) || (!screenOnProbe&&!Settings.canDrawOverlays(this)))return fail("Permissão para aparecer sobre outros apps ausente.");
         if(!trainingMode(mode) && (!Prefs.valid(this) || checkSelfPermission(Manifest.permission.CALL_PHONE)!=PackageManager.PERMISSION_GRANTED))
             return fail("Contato ou permissão de chamadas ausente.");
         if(ARMED.equals(mode) && (!Prefs.get(this).getBoolean("screen_off_verified",false) || !batteryReady(this)))
             return fail("Faça o teste com tela apagada e libere a bateria antes de ativar.");
-        if(KNOCK_TRAIN.equals(mode)){
+        if(motionMode(mode)){
             if(KnockVibrationCheck.knownEnabled(this))return fail("Desative o modo vibratório e o retorno tátil antes do teste.");
             if(KnockVibrationCheck.hasMotor(this)&&!Prefs.get(this).getBoolean("knock_vibration_confirmed",false))
                 return fail("Confirme a desativação manual da vibração.");
-            knockTraining=true;knockHandoff=false;knockSamples=knockRejected=0;knockPeaks=0;knockSensorType="indisponível";
+            knockTraining=true;knockHandoff=false;knockSamples=knockRejected=knockEvents=knockOn=knockDarkUnlocked=knockDarkLocked=knockGate=0;stateOnTicks=stateDarkUnlockedTicks=stateDarkLockedTicks=0;knockPeaks=0;knockSensorType="indisponível";
             knockId=java.util.UUID.randomUUID().toString();
             knockTicket.begin(knockId);
             Prefs.get(this).edit().putBoolean("knock_screen_off_verified",false).putString("knock_result","Aguardando cinco batidas. Se o processo for encerrado, o teste não foi concluído.").remove("knock_diag").apply();
-            if(!batteryReady(this))return fail("Libere o funcionamento sem otimização de bateria.");
+            if(!screenOnProbe&&!batteryReady(this))return fail("Libere o funcionamento sem otimização de bateria.");
             java.util.List<Sensor> candidates=motionCandidates(this);
             if(candidates.isEmpty())return fail("Nenhum sensor de movimento disponibilizado pelo Android.");
+            if(Prefs.get(this).getBoolean("knock_raw_preferred",false))candidates.sort((a,b)->Boolean.compare(b.getType()==Sensor.TYPE_ACCELEROMETER,a.getType()==Sensor.TYPE_ACCELEROMETER));
             for(Sensor candidate:candidates){
                 try{
                     if(sensors.registerListener(this,candidate,SensorManager.SENSOR_DELAY_GAME,0,handler)){
@@ -144,7 +148,7 @@ public final class OverlayService extends Service implements SensorEventListener
                 (proximity.isWakeUpSensor()?" / wake-up":" / wake lock");
             if(!proximity.isWakeUpSensor()){
                 cpu=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"sostoque:knock-training");
-                cpu.setReferenceCounted(false);cpu.acquire(185000L);
+                cpu.setReferenceCounted(false);cpu.acquire(screenOnProbe?35000L:185000L);
             }
             int threshold=Prefs.get(this).getInt("knock_threshold",14);
             if(threshold!=10&&threshold!=14&&threshold!=18)threshold=14;
@@ -168,8 +172,8 @@ public final class OverlayService extends Service implements SensorEventListener
         }
         Prefs.get(this).edit().putString("service_mode",trainingMode(mode)?OFF:mode).remove("service_error").apply();
         if(trainingMode(mode))handler.postDelayed(()->{
-            if(trainingMode(mode)) { finishKnock("Treino de 3 minutos encerrado sem confirmação."); Prefs.get(this).edit().putString("service_error","Teste encerrado após 3 minutos. Você pode tentar novamente.").apply();stopSelf(); }
-        },180000);
+            if(trainingMode(mode)) { String reason=screenOnProbe?"Diagnóstico de movimento de 30 segundos encerrado.":"Treino de 3 minutos encerrado sem confirmação.";finishKnock(reason); Prefs.get(this).edit().putString("service_error",reason).apply();stopSelf(); }
+        },screenOnProbe?30000L:180000L);
         return trainingMode(mode)?START_NOT_STICKY:START_STICKY;
     }
     private int fail(String message) {
@@ -181,7 +185,7 @@ public final class OverlayService extends Service implements SensorEventListener
         Intent main=new Intent(this,MainActivity.class);
         PendingIntent open=PendingIntent.getActivity(this,0,main,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,OverlayService.class).setAction("stop"),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-        String text=KNOCK_TRAIN.equals(mode)?"TESTE de cinco batidas: bloqueie a tela. Nenhuma ligação.":TRAIN.equals(mode)?"TESTE sem ligação. Apague a tela e faça os cinco gestos.":ARMED.equals(mode)?"Sensor ativo: cubra e descubra o topo cinco vezes.":"Botão SOS ativo com a tela acesa.";
+        String text=KNOCK_PROBE.equals(mode)?"DIAGNÓSTICO de movimento: mantenha a tela acesa. Nenhuma ligação.":KNOCK_TRAIN.equals(mode)?"TESTE de cinco batidas: bloqueie a tela. Nenhuma ligação.":TRAIN.equals(mode)?"TESTE sem ligação. Apague a tela e faça os cinco gestos.":ARMED.equals(mode)?"Sensor ativo: cubra e descubra o topo cinco vezes.":"Botão SOS ativo com a tela acesa.";
         return new Notification.Builder(this,"sos_active").setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(trainingMode(mode)?"SOS: teste sem ligação":"SOS Toque ativo")
             .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setOngoing(true)
@@ -203,7 +207,7 @@ public final class OverlayService extends Service implements SensorEventListener
     }
     @Override public void onSensorChanged(SensorEvent e) {
         if(!registered)return;
-        if(KNOCK_TRAIN.equals(mode)){onMotion(e);return;}
+        if(motionMode(mode)){onMotion(e);return;}
         if(!(TRAIN.equals(mode)||ARMED.equals(mode)))return;
         long now=SystemClock.elapsedRealtime();
         boolean dark=!power.isInteractive();
@@ -234,11 +238,13 @@ public final class OverlayService extends Service implements SensorEventListener
         if(training)stopSelf();
     }
     private final Runnable motionWatchdog=new Runnable(){public void run(){
-        if(!KNOCK_TRAIN.equals(mode))return;
+        if(!motionMode(mode))return;
         if(KnockVibrationCheck.knownEnabled(OverlayService.this)){knockTicket.cancel();fail("Vibração conhecida reativada; teste interrompido.");return;}
         long now=SystemClock.elapsedRealtime();
-        boolean locked=!power.isInteractive()&&keyguard!=null&&keyguard.isKeyguardLocked();
-        if(locked){
+        boolean interactive=power.isInteractive();
+        boolean locked=!interactive&&keyguard!=null&&keyguard.isKeyguardLocked();
+        if(interactive)stateOnTicks++;else if(locked)stateDarkLockedTicks++;else stateDarkUnlockedTicks++;
+        if(locked&&!screenOnProbe){
             if(lockedSince==0)lockedSince=now;
             if(now-lockedSince>8000&&now-lastMotionAt>8000){
                 fail("O sensor de movimento deixou de entregar eventos com a tela apagada. Teste não aprovado.");
@@ -249,12 +255,17 @@ public final class OverlayService extends Service implements SensorEventListener
     }};
     private void onMotion(SensorEvent e){
         if(e.sensor!=proximity||knocks==null||motion==null||knockHandoff)return;
+        knockEvents++;
+        boolean interactive=power.isInteractive();
+        boolean keyguardLocked=keyguard!=null&&keyguard.isKeyguardLocked();
+        if(interactive)knockOn++;else if(keyguardLocked)knockDarkLocked++;else knockDarkUnlocked++;
         if(e.values.length<3){knockRejected++;knocks.reset();motion.reset();knockProgress=0;return;}
         long now=SystemClock.elapsedRealtime(), time=e.timestamp/1000000L;
         if(time>now+100||now-time>500){knockRejected++;knocks.reset();motion.reset();knockProgress=0;return;}
         lastMotionAt=now;
-        boolean locked=!power.isInteractive()&&keyguard!=null&&keyguard.isKeyguardLocked();
-        if(!locked||now-started<1500||TriggerActivity.active){
+        boolean eligible=screenOnProbe?interactive:!interactive&&keyguardLocked;
+        if(!eligible||now-started<1500||TriggerActivity.active){
+            knockGate++;
             motionLocked=false;knocks.reset();motion.reset();knockProgress=0;return;
         }
         if(!motionLocked){motionLocked=true;knocks.reset();motion.reset();}
@@ -268,6 +279,7 @@ public final class OverlayService extends Service implements SensorEventListener
         knockProgress=count;
         // No vibration during the sequence: the motor can cause a false impact.
         if(count!=5)return;
+        if(screenOnProbe){finishKnock("Cinco impactos reconhecidos com tela acesa. Não qualifica tela bloqueada.");stopSelf();return;}
         try{
             PowerManager.WakeLock handoff=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"sostoque:knock-handoff");
             handoff.acquire(12000L);
@@ -284,7 +296,10 @@ public final class OverlayService extends Service implements SensorEventListener
     private void finishKnock(String result){
         if(!knockTraining)return;
         knockTraining=false;
-        String diagnostic="Sensor: "+knockSensorType+"\nAmostras elegíveis: "+knockSamples+
+        String diagnostic="Modo: "+(screenOnProbe?"diagnóstico tela acesa":"treino tela apagada e bloqueada")+"\nSensor: "+knockSensorType+
+            "\nEventos recebidos: "+knockEvents+"\nEventos com tela interativa: "+knockOn+"\nEventos com tela apagada sem bloqueio: "+knockDarkUnlocked+"\nEventos com tela apagada e bloqueada: "+knockDarkLocked+
+            "\nObservações do estado (intervalo ~1s) interativa/apagada sem bloqueio/apagada bloqueada: "+stateOnTicks+"/"+stateDarkUnlockedTicks+"/"+stateDarkLockedTicks+
+            "\nEventos fora das condições de treino: "+knockGate+"\nAmostras elegíveis: "+knockSamples+
             "\nAmostras rejeitadas/indisponíveis: "+knockRejected+"\nPicos aceitos: "+knockPeaks+"\nChamadas: nenhuma";
         Prefs.get(this).edit().putString("knock_result",result).putString("knock_diag",diagnostic).apply();
         if(!knockHandoff)knockTicket.cancel();
