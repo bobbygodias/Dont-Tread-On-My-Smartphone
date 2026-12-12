@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     private EditText manualCommand;
 
     private Uri selectedApkUri;
+    private SecretGameDialog secretGame;
 
     private DevicePolicyManager devicePolicyManager;
     private ComponentName adminComponent;
@@ -90,6 +91,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (secretGame != null) secretGame.close();
         executor.shutdownNow();
         super.onDestroy();
     }
@@ -340,6 +342,8 @@ public class MainActivity extends Activity {
         footer.setTypeface(Typeface.DEFAULT_BOLD);
         footer.setTextSize(20);
         footer.setPadding(dp(8), dp(14), dp(8), dp(14));
+        secretGame = new SecretGameDialog(this);
+        secretGame.attach(footer);
         root.addView(footer);
 
         return scroll;
